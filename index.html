@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>V21.6.15 Unified Contract Envelope — V21.6.14 — INI-CET Studio — Canonical Rollback Contract Binding</title>
+  <title>INI-CET 27 · AI Voice Puzzle Studio</title>
   <style>
     :root {
       --bg-canvas: #090e1a;
@@ -572,6 +572,55 @@
     *::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.42); border-radius: 999px; }
     *::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.58); }
 
+    /* Fix iPad / narrow-desktop alignment: prevent tab overlap, polish block pills & dropdown */
+    .top-header {
+      gap: 6px 8px !important;
+      padding: 7px 12px !important;
+    }
+    #circadian-window-select {
+      min-width: 118px;
+      padding: 0 24px 0 8px !important;
+    }
+    .block-tabs {
+      gap: 5px !important;
+      padding: 7px 8px !important;
+    }
+    .block-tab {
+      min-height: 38px !important;
+      padding: 5px 3px !important;
+      font-size: 9.5px !important;
+      line-height: 1.2 !important;
+      letter-spacing: -0.01em;
+    }
+    .studio-tabs {
+      gap: 6px !important;
+      padding: 8px 12px !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch;
+      align-items: center;
+    }
+    .studio-tab {
+      flex: 0 0 auto !important;
+      min-width: max-content !important;
+      padding: 0 11px !important;
+      min-height: 36px !important;
+      font-size: 11px !important;
+      gap: 5px !important;
+      white-space: nowrap !important;
+    }
+    .pipeline-flow-bar {
+      padding: 6px 12px !important;
+      gap: 6px 10px !important;
+    }
+    .conductor-strip {
+      padding: 7px 12px !important;
+      gap: 6px 8px !important;
+    }
+    .subtopic-banner {
+      padding: 8px 12px !important;
+      gap: 6px 10px !important;
+    }
     /* Ensure classic workspace fills viewport cleanly without top-header clipping */
     body:not(.cc-mode):not(.show-diagnostics) > .top-header {
       flex: 0 0 auto;
@@ -919,13 +968,13 @@ body.cc-mode>.modal-backdrop{display:none!important}
       </div>
 
       <nav class="studio-tabs" aria-label="Study pipeline tabs">
-        <button type="button" id="stab-pdf" class="studio-tab" onclick="switchStudioTab('pdf')">📄 1. Source PDF</button>
-        <button type="button" id="stab-knowledge" class="studio-tab active" onclick="switchStudioTab('knowledge')">🧠 2. Knowledge Engine</button>
-        <button type="button" id="stab-transcript" class="studio-tab" onclick="switchStudioTab('transcript')">🎙️ 3. Record &amp; Primary</button>
-        <button type="button" id="stab-puzzle" class="studio-tab" onclick="switchStudioTab('puzzle')">🧩 4. Puzzle &amp; Patch</button>
-        <button type="button" id="stab-recall" class="studio-tab" onclick="switchStudioTab('recall')">🙈 5. Recall &amp; Self-Check</button>
-        <button type="button" id="stab-vault" class="studio-tab" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 6. Image Vault</button>
-        <button type="button" id="stab-revision" class="studio-tab" onclick="switchStudioTab('revision')">📚 7. Revision &amp; FSRS</button>
+        <button type="button" id="stab-pdf" class="studio-tab" title="Source PDF (Local Image Extractor)" onclick="switchStudioTab('pdf')">📄 1. PDF</button>
+        <button type="button" id="stab-knowledge" class="studio-tab active" title="Knowledge Engine (JSON Import & Merge)" onclick="switchStudioTab('knowledge')">🧠 2. Knowledge</button>
+        <button type="button" id="stab-transcript" class="studio-tab" title="Record Primary & Blind Recall" onclick="switchStudioTab('transcript')">🎙️ 3. Record</button>
+        <button type="button" id="stab-puzzle" class="studio-tab" title="Puzzle Builder & Voice Patching" onclick="switchStudioTab('puzzle')">🧩 4. Puzzle</button>
+        <button type="button" id="stab-recall" class="studio-tab" title="Hidden-Puzzle Recall & Self-Check" onclick="switchStudioTab('recall')">🙈 5. Recall</button>
+        <button type="button" id="stab-vault" class="studio-tab" title="Subject-Scoped Image Vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 6. Vault</button>
+        <button type="button" id="stab-revision" class="studio-tab" title="Revision Queue, FSRS-6 & Goals" onclick="switchStudioTab('revision')">📚 7. FSRS</button>
       </nav>
       <div class="pipeline-flow-bar" id="inicet-pipeline-flow-bar" role="region" aria-label="Guided pipeline flow">
         <div class="pf-left">
@@ -1356,6 +1405,7 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
                 <button type="button" id="btn-lean-audio-puzzle" class="btn btn-soft-cyan" onclick="buildPuzzleFromAudioNoFactCheck()" disabled>🧩 Audio → Puzzle (No Fact-Check)</button>
                 <button type="button" id="btn-ai-transcribe" class="btn" onclick="transcribeCurrentRecording()" disabled>Optional: Predict Text</button>
                 <button type="button" class="btn" onclick="document.getElementById('upload-audio-input').click()">📁 Upload Audio</button>
+                <button type="button" class="btn btn-soft-rose" onclick="clearDraftTranscript()" title="Clear recorded preview & blind recall draft">🗑 Clear</button>
                 <input id="upload-audio-input" type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg" style="display:none;" onchange="handleAudioFileUpload(event)" />
               </div>
               <div id="primary-mistake-strip" class="mistake-strip" style="display:none;width:100%;"></div>
@@ -1483,7 +1533,10 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             <audio id="rev-primary-player" controls style="width:100%;height:34px;"></audio>
           </div>
           <div class="audio-strip cyan">
-            <div style="font-size:11px;font-weight:800;color:#67e8f9;">🔵 Latest Revision / New Patch Audio</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <div style="font-size:11px;font-weight:800;color:#67e8f9;">🔵 Latest Revision / Blind Recall Audio</div>
+              <button type="button" class="btn btn-soft-rose" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_FLOW.clearBlindRecall()">🗑 Clear</button>
+            </div>
             <audio id="rev-latest-player" controls style="width:100%;height:34px;"></audio>
           </div>
         </div>
@@ -3544,7 +3597,41 @@ function normTaxonomyKey(subject, topic, subtopic) {
       } catch (e) { showToast(e.message); } finally { setBusy(false); }
     }
     const updateDraftWordCount = () => { const t = document.getElementById('transcript-draft-input').value.trim(); document.getElementById('draft-word-count').textContent = `${t ? t.split(/\s+/).length : 0} words`; };
-    const clearDraftTranscript = () => { document.getElementById('transcript-draft-input').value = ''; updateDraftWordCount(); };
+    const clearDraftTranscript = async () => {
+      const inp = document.getElementById('transcript-draft-input');
+      if (inp) inp.value = '';
+      if (typeof updateDraftWordCount === 'function') updateDraftWordCount();
+      // Always stop & clear preview audio + staged blob
+      const pl = document.getElementById('studio-preview-player');
+      if (pl) { try { pl.pause(); } catch {} pl.removeAttribute('src'); pl.load(); pl.style.display = 'none'; }
+      if (previewUrl) { try { URL.revokeObjectURL(previewUrl); } catch {} previewUrl = null; }
+      stagedAudioBlob = null;
+      const aiT = document.getElementById('btn-ai-transcribe'); if (aiT) aiT.disabled = true;
+      const dac = document.getElementById('btn-direct-audio-check'); if (dac) dac.disabled = true;
+      const lean = document.getElementById('btn-lean-audio-puzzle'); if (lean) lean.disabled = true;
+      const timerEl = document.getElementById('studio-timer');
+      if (timerEl && !isRecordingStudio) { timerEl.textContent = '00:00'; timerEl.classList.remove('countdown-warn'); }
+      const p = typeof getActivePuzzle === 'function' ? getActivePuzzle() : null;
+      if (p && studioRecMode === 'revise') {
+        try { await deleteBlobsFromIDB([`${p.id}__revision_latest`]); } catch (e) { console.warn('Could not delete revision audio blob:', e); }
+        const revPl = document.getElementById('rev-latest-player');
+        if (revPl) { try { revPl.pause(); } catch {} revPl.removeAttribute('src'); revPl.load(); }
+        if (revLatestUrl) { try { URL.revokeObjectURL(revLatestUrl); } catch {} revLatestUrl = null; }
+        delete p.revisionTranscriptDraft;
+        delete p.revisionTranscript;
+        delete p.revisionRecallCompletedAt;
+        delete p.revisionRecallStatus;
+        persistPuzzles();
+        const dock = document.getElementById('rev-audio-dock'); if (dock) dock.style.display = 'none';
+        const panel = document.getElementById('self-compare-panel'); if (panel) panel.style.display = 'none';
+        const confRev = document.getElementById('confirmed-rev-view'); if (confRev) confRev.textContent = 'None yet.';
+        const scRes = document.getElementById('self-compare-result'); if (scRes) scRes.textContent = '';
+        if (typeof renderRevisionCanvasExtras === 'function') renderRevisionCanvasExtras(p);
+        showToast('Blind recall recording & draft cleared.');
+      } else {
+        showToast('Draft & preview recording cleared.');
+      }
+    };
 
     async function commitVerifiedTranscript() {
       const txt = document.getElementById('transcript-draft-input').value.trim(); if (!txt) return showToast('Enter transcript first.');
@@ -16116,6 +16203,14 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   }
 
   // Jump smoothly to Step 3 (Record & Primary) in Uninterrupted Revision mode
+  async function clearBlindRecall() {
+    const prevMode = typeof studioRecMode !== 'undefined' ? studioRecMode : 'revise';
+    try { if (typeof setStudioRecMode === 'function') setStudioRecMode('revise'); } catch {}
+    if (typeof clearDraftTranscript === 'function') await clearDraftTranscript();
+    else if (typeof root.clearDraftTranscript === 'function') await root.clearDraftTranscript();
+    try { if (prevMode && typeof setStudioRecMode === 'function') setStudioRecMode(prevMode); } catch {}
+  }
+
   function recordBlindRecall() {
     goToStep(2); // Step 3: Record & Primary
     if (typeof setStudioRecMode === 'function') setStudioRecMode('revise');
@@ -16140,6 +16235,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     openFullHitlWorkspace,
     buildAndCopyHitlPrompt,
     recordBlindRecall,
+    clearBlindRecall,
     openQuickJump,
     closeQuickJump,
     updateFlowBar
