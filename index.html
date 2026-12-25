@@ -791,6 +791,107 @@
         transition-duration: 0.01ms !important;
       }
     }
+  
+    /* === DE-CLUTTER & UNIFIED IMPORT + VISUAL IMAGE PICKER CSS === */
+    .brand-title .version-chip,
+    #pdf-act-run-ingestion-diagnostics,
+    #pdf-ingestion-diagnostics-output,
+    #pdf-act-run-unified-contract-test,
+    #v192-selftest-button,
+    #pdf-act-legacy-merge,
+    #primary-session-queue-card,
+    button[onclick="generateQuarantineMutant()"],
+    button[onclick="attemptGuardedDeckReset()"] {
+      display: none !important;
+    }
+    /* Collapse conductor strip by default to reclaim ~85px height on iPad */
+    body:not(.show-focus-bar) .conductor-strip {
+      display: none !important;
+    }
+    /* Unified 1. Import sub-tab switcher */
+    .import-subtab-bar {
+      flex-shrink: 0;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+    .import-subtab-bar.visible { display: flex; }
+    .imp-sub-btn {
+      min-height: 30px;
+      padding: 0 11px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all 0.14s ease;
+    }
+    .imp-sub-btn:hover { color: #fff; border-color: #22d3ee; }
+    .imp-sub-btn.active {
+      background: rgba(6, 182, 212, 0.22);
+      border-color: #22d3ee;
+      color: #a5f3fc;
+    }
+    /* Visual Image Picker Grid */
+    .img-picker-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      gap: 9px;
+      max-height: 52vh;
+      overflow-y: auto;
+      padding: 4px 2px;
+    }
+    .img-picker-card {
+      position: relative;
+      padding: 7px;
+      border-radius: 10px;
+      background: #090e1a;
+      border: 1.5px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, transform 0.12s ease;
+      text-align: left;
+    }
+    .img-picker-card:hover { border-color: #22d3ee; transform: translateY(-1px); }
+    .img-picker-card.attached {
+      border-color: #10b981;
+      background: rgba(6, 78, 59, 0.25);
+    }
+    .img-picker-card img {
+      width: 100%;
+      height: 92px;
+      object-fit: contain;
+      border-radius: 6px;
+      background: #020617;
+    }
+    .img-picker-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 900;
+      background: #059669;
+      color: #fff;
+    }
+    /* Blind IBQ caption hiding in Recall */
+    body.hide-ibq-captions #pane-recall .ibq-slide > span,
+    body.hide-ibq-captions #pane-recall .ibq-thumb + span {
+      filter: blur(6px);
+      user-select: none;
+      cursor: pointer;
+    }
+    body.hide-ibq-captions #pane-recall .ibq-slide > span:hover {
+      filter: none;
+    }
   </style>
 </head>
 <body class="cc-mode">
@@ -927,6 +1028,7 @@ body.cc-mode>.modal-backdrop{display:none!important}
           <span id="metric-recall" class="pill-mini pill-empty">Untested</span>
           <span id="metric-bucket" class="pill-mini pill-patch">session::1_morning</span>
                     <button type="button" id="btn-pin-lmr" class="btn" style="min-height:34px;padding:0 9px;font-size:10.5px;" onclick="togglePinCurrentLMR()">📌 LMR</button>
+          <button type="button" id="btn-toggle-focus-bar" class="btn" style="min-height:34px;padding:0 9px;font-size:10.5px;" onclick="INICET_FLOW.toggleFocusBar()">⏱ Focus Bar</button>
           <button type="button" id="btn-edit-active-subtopic" class="btn btn-soft-cyan" style="min-height:34px;padding:0 9px;font-size:10.5px;" onclick="openEditSubtopicModal()">✎ Edit</button>
 			
         </div>
@@ -968,14 +1070,18 @@ body.cc-mode>.modal-backdrop{display:none!important}
       </div>
 
       <nav class="studio-tabs" aria-label="Study pipeline tabs">
-        <button type="button" id="stab-pdf" class="studio-tab" title="Source PDF (Local Image Extractor)" onclick="switchStudioTab('pdf')">📄 1. PDF</button>
-        <button type="button" id="stab-knowledge" class="studio-tab active" title="Knowledge Engine (JSON Import & Merge)" onclick="switchStudioTab('knowledge')">🧠 2. Knowledge</button>
-        <button type="button" id="stab-transcript" class="studio-tab" title="Record Primary & Blind Recall" onclick="switchStudioTab('transcript')">🎙️ 3. Record</button>
-        <button type="button" id="stab-puzzle" class="studio-tab" title="Puzzle Builder & Voice Patching" onclick="switchStudioTab('puzzle')">🧩 4. Puzzle</button>
-        <button type="button" id="stab-recall" class="studio-tab" title="Hidden-Puzzle Recall & Self-Check" onclick="switchStudioTab('recall')">🙈 5. Recall</button>
-        <button type="button" id="stab-vault" class="studio-tab" title="Subject-Scoped Image Vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 6. Vault</button>
-        <button type="button" id="stab-revision" class="studio-tab" title="Revision Queue, FSRS-6 & Goals" onclick="switchStudioTab('revision')">📚 7. FSRS</button>
+        <button type="button" id="stab-knowledge" class="studio-tab active" title="Import JSON (Prompt 1/2) & PDF Images" onclick="switchStudioTab('knowledge')">📥 1. Import</button>
+        <button type="button" id="stab-pdf" class="studio-tab" style="display:none" onclick="switchStudioTab('pdf')">📄 PDF</button>
+        <button type="button" id="stab-transcript" class="studio-tab" title="Record Primary & Blind Recall" onclick="switchStudioTab('transcript')">🎙️ 2. Record</button>
+        <button type="button" id="stab-puzzle" class="studio-tab" title="Puzzle Builder, Voice Patch & Images" onclick="switchStudioTab('puzzle')">🧩 3. Puzzle</button>
+        <button type="button" id="stab-recall" class="studio-tab" title="Hidden-Puzzle Recall & Self-Check" onclick="switchStudioTab('recall')">🙈 4. Recall</button>
+        <button type="button" id="stab-vault" class="studio-tab" title="Subject-Scoped Image Vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 5. Vault</button>
+        <button type="button" id="stab-revision" class="studio-tab" title="Revision Queue, FSRS-6 & Goals" onclick="switchStudioTab('revision')">📚 6. FSRS</button>
       </nav>
+      <div id="import-subtab-bar" class="import-subtab-bar" role="tablist" aria-label="Import mode">
+        <button type="button" id="imp-sub-json" class="imp-sub-btn active" onclick="INICET_FLOW.openImportMode('knowledge')">🧠 Text &amp; JSON Import (Prompt 1/2)</button>
+        <button type="button" id="imp-sub-pdf" class="imp-sub-btn" onclick="INICET_FLOW.openImportMode('pdf')">📄 PDF Local Image Extractor (Optional)</button>
+      </div>
       <div class="pipeline-flow-bar" id="inicet-pipeline-flow-bar" role="region" aria-label="Guided pipeline flow">
         <div class="pf-left">
           <span class="pf-label" id="pf-current-label">Step 2 of 5 · Knowledge Engine</span>
@@ -985,7 +1091,7 @@ body.cc-mode>.modal-backdrop{display:none!important}
           <button type="button" class="pf-btn" id="pf-prev-btn" onclick="INICET_FLOW.prev()">← Prev</button>
           <button type="button" class="pf-btn" id="pf-next-btn" onclick="INICET_FLOW.next()">Next →</button>
           <button type="button" class="pf-btn" id="pf-hitl-btn" onclick="INICET_FLOW.openHitlPrompt()">🤖 AI Help Prompt</button>
-          <button type="button" class="pf-btn" id="pf-socket-btn" onclick="INICET_FLOW.toggleMasterSocket()">⚙ Prompt Registry</button>
+          <button type="button" class="pf-btn" id="pf-socket-btn" style="display:none" onclick="INICET_FLOW.toggleMasterSocket()">⚙ Prompt Registry</button>
           <button type="button" class="pf-btn" onclick="INICET_FLOW.openQuickJump()">Jump <span class="pf-kbd">⌘K</span></button>
         </div>
       </div>
@@ -1519,6 +1625,7 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             <button type="button" id="btn-run-ai-audit" class="btn btn-soft-cyan" style="display:none" onclick="runAiRevisionAuditFromUI()">▶ Run AI Audit &amp; Update Revision</button>
             <button type="button" id="btn-eval-self" class="btn btn-cyan" onclick="setRevisionEvalMode('self')">🎚️ Self-Compare (Zero-API)</button>
             <button type="button" class="btn btn-soft-amber" onclick="INICET_FLOW.recordBlindRecall()" title="Jump to recorder in Uninterrupted Revision mode">🎙️ Record Blind Recall</button>
+            <button type="button" id="btn-toggle-ibq-captions" class="btn" onclick="INICET_FLOW.toggleIbqCaptions()" title="Hide/blur image captions during blind IBQ recall">🙈 Hide Captions</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span id="badge-ai-score" class="pill-mini pill-empty">AI: --</span>
@@ -3079,7 +3186,7 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
             <div class="piece-cue">4-Word Cue: ${escapeHTML(pc.cue)}</div>
             ${(!Array.isArray(pc.visualImages) || !pc.visualImages.length) && (Array.isArray(pc.images) && pc.images.length) ? `<div class="ibq-img-wrap">${pc.images.map(img => `<div class="ibq-slide"><img src="${escapeHTML(img.dataUrl || '')}" class="ibq-thumb" alt="${escapeHTML(img.label || '')}" onclick="openIbqSketchModal('${escapeJsAttr(img.id)}','${escapeJsAttr(img.label || '')}')" />${img.label ? `<span style="font-size:10.5px;color:#c7d2fe;">${escapeHTML(img.label)}</span>` : ''}</div>`).join('')}</div>` : ''}
             ${(getPieceImageList(p, pc).length || pc.hasVisualImage) ? `<div class="ibq-img-wrap" id="ibq-slot-${escapeHTML(pc.id)}"><span style="font-size:10px;color:#c7d2fe;">Loading IBQ carousel...</span></div>` : ''}`}
-          <div class="inline-patch-box ${pc.patchRecorded?'recorded':''}"><div class="patch-script-txt">"${escapeHTML(pc.patchScript || pc.fact)}"</div><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><button type="button" class="btn ${activePatchPieceId===pc.id?'btn-rose':'btn-cyan'}" style="min-height:28px;font-size:11px;" onclick="togglePatchRecording('${escapeJsAttr(pc.id)}')">${activePatchPieceId===pc.id?'⏹ Stop':'🎙️ Record Patch'}</button>${pc.patchRecorded?`<button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="playClipKey('${escapeJsAttr(p.id+'__patch__'+pc.id)}')">▶ Play</button><span class="pill-mini pill-done">✓ Patched</span>`:`<span class="pill-mini pill-empty">Audio Patch</span>`}</div></div>
+          <div class="inline-patch-box ${pc.patchRecorded?'recorded':''}"><div class="patch-script-txt">"${escapeHTML(pc.patchScript || pc.fact)}"</div><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><button type="button" class="btn ${activePatchPieceId===pc.id?'btn-rose':'btn-cyan'}" style="min-height:28px;font-size:11px;" onclick="togglePatchRecording('${escapeJsAttr(pc.id)}')">${activePatchPieceId===pc.id?'⏹ Stop':'🎙️ Record Patch'}</button>${pc.patchRecorded?`<button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="playClipKey('${escapeJsAttr(p.id+'__patch__'+pc.id)}')">▶ Play</button><span class="pill-mini pill-done">✓ Patched</span>`:`<span class="pill-mini pill-empty">Audio Patch</span>`}<button type="button" class="btn btn-soft-indigo" style="min-height:28px;font-size:11px;margin-left:auto;background:var(--c-indigo-bg);border-color:var(--c-indigo-border);color:#c7d2fe;" onclick="INICET_FLOW.openImagePicker('${escapeJsAttr(pc.id)}')">📎 Attach Image${(pc.visualImages&&pc.visualImages.length)?' ('+pc.visualImages.length+')':''}</button></div></div>
         </div>`).join('') : '<div class="card">No puzzle pieces yet. Upload a PDF in Tab 1 or record Primary in Tab 2.</div>';
       document.getElementById('tangents-summary').textContent = `🧹 Filtered Tangents (${(p.tangents||[]).length})`;
       document.getElementById('tangents-list').innerHTML = (p.tangents||[]).map(t => `<div>• "${escapeHTML(t)}"</div>`).join('') || 'None.';
@@ -15782,6 +15889,25 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 </script>
 
 
+<div class="qj-backdrop" id="inicet-img-picker-backdrop" role="dialog" aria-modal="true" aria-label="Attach Image from Vault">
+  <div class="qj-dialog" style="width:min(760px,95vw);padding:15px;display:flex;flex-direction:column;gap:10px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:14px;font-weight:900;color:#c7d2fe;">📎 Attach Image from Vault to Puzzle Piece</div>
+        <div id="img-picker-subtitle" style="font-size:11.5px;color:#94a3b8;">Tap any thumbnail to attach or detach immediately (zero duplicate blobs).</div>
+      </div>
+      <button type="button" class="btn" onclick="INICET_FLOW.closeImagePicker()">✕ Close</button>
+    </div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+      <button type="button" id="imp-pick-subj" class="btn btn-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.setImgPickerScope('subject')">Active Subject</button>
+      <button type="button" id="imp-pick-all" class="btn" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.setImgPickerScope('all')">All Subjects</button>
+      <input type="search" id="img-picker-search" class="form-control" style="flex:1;min-width:160px;min-height:30px;" placeholder="Filter by tag (P04_I02), topic, PDF name…" oninput="INICET_FLOW.renderImagePicker()" />
+      <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.closeImagePicker();INICET_FLOW.openImportMode('pdf');">+ Extract from PDF</button>
+    </div>
+    <div id="img-picker-grid" class="img-picker-grid"></div>
+  </div>
+</div>
+
 <div class="qj-backdrop" id="inicet-qj-backdrop" role="dialog" aria-modal="true" aria-label="Quick Jump Palette">
   <div class="qj-dialog">
     <input type="text" id="inicet-qj-input" class="qj-input" placeholder="Jump to any stage, tab, or governance view… (Esc to close)" autocomplete="off" />
@@ -15830,23 +15956,23 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 (function(root){
   'use strict';
   const STEPS = [
-    { key: 'pdf',        label: 'Source PDF',          hint: 'Copy Prompt 1/2 & extract PDF images' },
-    { key: 'knowledge',  label: 'Knowledge Engine',    hint: 'Incremental update, review & skip' },
-    { key: 'transcript', label: 'Record & Primary',    hint: 'Record primary audio & transcript' },
-    { key: 'puzzle',     label: 'Puzzle & Patch',      hint: 'Voice-patch pieces & merge to primary' },
-    { key: 'recall',     label: 'Recall & Self-Check', hint: 'Blind recall, compare & grade' },
-    { key: 'vault',      label: 'Image Vault',         hint: 'Inspect IBQ provenance & sketches' },
-    { key: 'revision',   label: 'Revision & FSRS',     hint: 'FSRS-6 due queue, LMR & GT ledger' }
+    { key: 'knowledge',  label: 'Import',          hint: 'JSON import + optional PDF images' },
+    { key: 'transcript', label: 'Record',          hint: 'Primary audio & blind recall' },
+    { key: 'puzzle',     label: 'Puzzle',          hint: 'Voice-patch pieces & attach images' },
+    { key: 'recall',     label: 'Recall',          hint: 'Hidden recall, compare & FSRS grade' },
+    { key: 'vault',      label: 'Vault',           hint: 'Subject-scoped Image Vault' },
+    { key: 'revision',   label: 'FSRS',            hint: 'Due queue, LMR & GT ledger' }
   ];
   const JUMP_ITEMS = [
     { title: '⌂ Command Center · Overview',      sub: 'Workspace home',          run: () => root.INICET_COMMAND_CENTER?.view('overview') },
-    { title: '📄 1. Source PDF',                 sub: 'Step 1 · Key 1',          run: () => root.INICET_COMMAND_CENTER?.openClassic('pdf') },
-    { title: '🧠 2. Knowledge Engine',           sub: 'Step 2 · Key 2',          run: () => root.INICET_COMMAND_CENTER?.openClassic('knowledge') },
-    { title: '🎙️ 3. Record & Primary',          sub: 'Step 3 · Key 3',          run: () => root.INICET_COMMAND_CENTER?.openClassic('transcript') },
-    { title: '🧩 4. Puzzle & Patch',             sub: 'Step 4 · Key 4',          run: () => root.INICET_COMMAND_CENTER?.openClassic('puzzle') },
-    { title: '🙈 5. Recall & Self-Check',        sub: 'Step 5 · Key 5',          run: () => root.INICET_COMMAND_CENTER?.openClassic('recall') },
-    { title: '🖼️ 6. Image Vault',                sub: 'Step 6 · Key 6',          run: () => root.INICET_COMMAND_CENTER?.openClassic('vault') },
-    { title: '📚 7. Revision & FSRS',            sub: 'Step 7 · Key 7',          run: () => root.INICET_COMMAND_CENTER?.openClassic('revision') },
+    { title: '📥 1. Import (JSON / Text)',       sub: 'Step 1 · Key 1',          run: () => openImportMode('knowledge') },
+    { title: '📄 1. Import (PDF Images)',        sub: 'Optional image extractor',run: () => openImportMode('pdf') },
+    { title: '🎙️ 2. Record & Primary',          sub: 'Step 2 · Key 2',          run: () => root.INICET_COMMAND_CENTER?.openClassic('transcript') },
+    { title: '🧩 3. Puzzle & Patch',             sub: 'Step 3 · Key 3',          run: () => root.INICET_COMMAND_CENTER?.openClassic('puzzle') },
+    { title: '🙈 4. Recall & Self-Check',        sub: 'Step 4 · Key 4',          run: () => root.INICET_COMMAND_CENTER?.openClassic('recall') },
+    { title: '🖼️ 5. Image Vault',                sub: 'Step 5 · Key 5',          run: () => root.INICET_COMMAND_CENTER?.openClassic('vault') },
+    { title: '📚 6. Revision & FSRS',            sub: 'Step 6 · Key 6',          run: () => root.INICET_COMMAND_CENTER?.openClassic('revision') },
+    { title: '⏱ Toggle Focus Bar',               sub: 'Show/hide session strip', run: () => toggleFocusBar() },
     { title: '🤖 AI Help Prompt (HITL)',         sub: 'Exact problem → Gemini',  run: () => openHitlPrompt() },
     { title: '⚙ Toggle Prompt Registry',         sub: 'Master Socket V18.0.0',   run: () => toggleMasterSocket() },
     { title: '⌘ Settings / Processing',          sub: 'Governance & audits',     run: () => root.INICET_COMMAND_CENTER?.view('processing') },
@@ -15865,6 +15991,141 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       if (btn && btn.classList.contains('active')) return i;
     }
     return 1;
+  }
+
+  function syncImportSubBar(activeTab) {
+    const bar = $('import-subtab-bar');
+    if (!bar) return;
+    const isImp = activeTab === 'knowledge' || activeTab === 'pdf';
+    bar.classList.toggle('visible', isImp);
+    $('imp-sub-json')?.classList.toggle('active', activeTab === 'knowledge');
+    $('imp-sub-pdf')?.classList.toggle('active', activeTab === 'pdf');
+    // Keep 1. Import main tab highlighted for both JSON and PDF sub-modes
+    $('stab-knowledge')?.classList.toggle('active', isImp);
+  }
+  function openImportMode(mode) {
+    const target = mode === 'pdf' ? 'pdf' : 'knowledge';
+    if (root.document.body.classList.contains('cc-mode')) {
+      root.INICET_COMMAND_CENTER?.openClassic(target);
+    } else if (typeof root.switchStudioTab === 'function') {
+      root.switchStudioTab(target);
+    } else if (typeof switchStudioTab === 'function') {
+      switchStudioTab(target);
+    }
+    syncImportSubBar(target);
+    updateFlowBar(0);
+  }
+  function toggleFocusBar() {
+    const on = root.document.body.classList.toggle('show-focus-bar');
+    const b = $('btn-toggle-focus-bar');
+    if (b) b.textContent = on ? '⏱ Hide Focus Bar' : '⏱ Focus Bar';
+  }
+  function toggleIbqCaptions() {
+    const on = root.document.body.classList.toggle('hide-ibq-captions');
+    const b = $('btn-toggle-ibq-captions');
+    if (b) b.textContent = on ? '👁 Show Captions' : '🙈 Hide Captions';
+  }
+
+  // === Visual 1-Tap Image Picker (zero duplicate blobs!) ===
+  let pickerPieceId = null, pickerScope = 'subject', pickerUrls = [];
+  function revokePickerUrls() { pickerUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch {} }); pickerUrls = []; }
+  function setImgPickerScope(s) {
+    pickerScope = s === 'all' ? 'all' : 'subject';
+    $('imp-pick-subj')?.classList.toggle('btn-cyan', pickerScope === 'subject');
+    $('imp-pick-all')?.classList.toggle('btn-cyan', pickerScope === 'all');
+    renderImagePicker();
+  }
+  function openImagePicker(pieceId) {
+    const p = getActivePuz();
+    if (!p) { (typeof showToast === 'function' ? showToast : root.showToast)?.('Select a puzzle first.'); return; }
+    pickerPieceId = pieceId;
+    const pc = (p.pieces || []).find(x => x.id === pieceId);
+    const sub = $('img-picker-subtitle');
+    if (sub && pc) sub.textContent = `Piece: "${String(pc.cue || pc.fact || '').slice(0, 65)}" — tap any image to attach/detach.`;
+    $('img-picker-search').value = '';
+    $('inicet-img-picker-backdrop')?.classList.add('open');
+    renderImagePicker();
+  }
+  function closeImagePicker() {
+    $('inicet-img-picker-backdrop')?.classList.remove('open');
+    revokePickerUrls();
+    pickerPieceId = null;
+  }
+  async function renderImagePicker() {
+    const grid = $('img-picker-grid');
+    if (!grid) return;
+    revokePickerUrls();
+    const p = getActivePuz();
+    const pc = p?.pieces?.find(x => x.id === pickerPieceId);
+    if (!p || !pc) { grid.textContent = 'Piece not found.'; return; }
+    const vault = (() => { try { return typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex) ? imageVaultIndex : []; } catch { return []; } })();
+    const q = ($('img-picker-search')?.value || '').trim().toLowerCase();
+    const activeSubj = String(p.subject || '').toLowerCase();
+    const items = vault.filter(v => {
+      if (pickerScope === 'subject' && activeSubj && v.subject && String(v.subject).toLowerCase() !== activeSubj) return false;
+      if (!q) return true;
+      return `${v.name || ''} ${v.sourceTagId || ''} ${v.topic || ''} ${v.subtopic || ''} ${v.pdfName || ''} ${v.subject || ''}`.toLowerCase().includes(q);
+    });
+    grid.replaceChildren();
+    if (!items.length) {
+      const empty = root.document.createElement('div');
+      empty.style.cssText = 'grid-column:1/-1;padding:24px;text-align:center;color:#94a3b8;font-size:12px;';
+      empty.innerHTML = 'No saved images match this filter yet.<br>Switch to <b>All Subjects</b> or click <b>+ Extract from PDF</b> to populate your Image Vault.';
+      grid.appendChild(empty);
+      return;
+    }
+    const attachedKeys = new Set((pc.visualImages || []).map(im => String(im.key || '')));
+    for (const v of items.slice(0, 80)) {
+      const card = root.document.createElement('button');
+      card.type = 'button';
+      const isAttached = attachedKeys.has(String(v.imageId));
+      card.className = 'img-picker-card' + (isAttached ? ' attached' : '');
+      const img = root.document.createElement('img');
+      img.alt = v.name || v.sourceTagId || 'Vault image';
+      try {
+        const blob = typeof loadImageBlob === 'function' ? await loadImageBlob(v.imageId) : null;
+        if (blob) { const u = URL.createObjectURL(blob); pickerUrls.push(u); img.src = u; }
+      } catch {}
+      const label = root.document.createElement('div');
+      label.style.cssText = 'font-size:10.5px;font-weight:700;color:#e2e8f0;line-height:1.25;word-break:break-word;';
+      label.textContent = (v.sourceTagId ? `[${v.sourceTagId}] ` : '') + (v.name || v.topic || v.imageId);
+      const meta = root.document.createElement('div');
+      meta.style.cssText = 'font-size:9.5px;color:#94a3b8;';
+      meta.textContent = `${v.subject || 'Unclassified'}${v.pageNum ? ' · p' + v.pageNum : ''}`;
+      card.append(img, label, meta);
+      if (isAttached) {
+        const badge = root.document.createElement('span');
+        badge.className = 'img-picker-badge';
+        badge.textContent = '✓ Linked';
+        card.appendChild(badge);
+      }
+      card.addEventListener('click', () => {
+        if (!Array.isArray(pc.visualImages)) pc.visualImages = [];
+        const existingIdx = pc.visualImages.findIndex(im => String(im.key) === String(v.imageId));
+        if (existingIdx >= 0) {
+          pc.visualImages.splice(existingIdx, 1);
+          if (!pc.visualImages.length) pc.hasVisualImage = false;
+          (typeof showToast === 'function' ? showToast : root.showToast)?.('Image detached from piece.');
+        } else {
+          pc.visualImages.push({
+            key: v.imageId,
+            caption: v.name || v.sourceTagId || v.topic || 'IBQ Image',
+            sourceTagId: v.sourceTagId || null
+          });
+          pc.hasVisualImage = true;
+          pc.isVisual = true;
+          if (v.sourceTagId) {
+            if (!Array.isArray(pc.imgIds)) pc.imgIds = [];
+            if (!pc.imgIds.includes(v.sourceTagId)) pc.imgIds.push(v.sourceTagId);
+          }
+          (typeof showToast === 'function' ? showToast : root.showToast)?.('Image attached to piece!');
+        }
+        (typeof persistPuzzles === 'function' ? persistPuzzles : root.persistPuzzles)?.();
+        (typeof renderActivePuzzle === 'function' ? renderActivePuzzle : root.renderActivePuzzle)?.();
+        renderImagePicker();
+      });
+      grid.appendChild(card);
+    }
   }
 
   function updateFlowBar(idxOverride) {
@@ -15949,9 +16210,28 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
             hintQ: String(f.hintQ || `Recall key point ${i + 1} for ${cand.title || 'topic'}`),
             patchScript: '',
             patchRecorded: false,
-            sourcePageIds: f.sourcePageIds || []
+            sourcePageIds: f.sourcePageIds || [],
+            visualImages: (() => {
+              const rawTags = [];
+              if (Array.isArray(f.imgIds)) rawTags.push(...f.imgIds);
+              if (Array.isArray(f.imageIds)) rawTags.push(...f.imageIds);
+              if (f.sourceTagId) rawTags.push(f.sourceTagId);
+              const txt = String(f.statement || f.content || '');
+              for (const m of txt.matchAll(/IMG\s*:\s*([A-Z0-9_-]+)/gi)) rawTags.push(m[1]);
+              const want = [...new Set(rawTags.map(x => String(x || '').trim().toUpperCase()).filter(Boolean))];
+              const vault = (() => { try { return typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex) ? imageVaultIndex : []; } catch { return []; } })();
+              const linked = [];
+              for (const tag of want) {
+                const hit = vault.find(v => String(v.sourceTagId || '').toUpperCase() === tag || String(v.imageId || '').toUpperCase() === tag);
+                if (hit && !linked.some(x => x.key === hit.imageId)) {
+                  linked.push({ key: hit.imageId, caption: hit.name || tag, sourceTagId: hit.sourceTagId || tag });
+                }
+              }
+              return linked;
+            })(),
+            hasVisualImage: false
           };
-        }).filter(x => x && x.fact);
+        }).map(x => { if (x && Array.isArray(x.visualImages) && x.visualImages.length) { x.hasVisualImage = true; x.isVisual = true; x.imgIds = x.visualImages.map(v => v.sourceTagId).filter(Boolean); } return x; }).filter(x => x && x.fact);
         list.push({
           id: `kb_${cid}`,
           sourceCandidateId: cid,
@@ -16060,7 +16340,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       btn.textContent = 'Review →';
       btn.addEventListener('click', () => {
         if (typeof selectPuzzle === 'function') selectPuzzle(r.p.id); else if (typeof root.selectPuzzle === 'function') root.selectPuzzle(r.p.id);
-        goToStep(4); // Step 5: Recall & Self-Check
+        goToStep(3); // Step 4: Recall
       });
       right.append(badge, btn);
       row.append(left, right);
@@ -16157,14 +16437,16 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const orig = root.switchStudioTab;
       const wrapped = function(tab) {
         const res = orig.apply(this, arguments);
-        const idx = STEPS.findIndex(s => s.key === tab);
+        const idx = tab === 'pdf' ? 0 : STEPS.findIndex(s => s.key === tab);
         if (idx >= 0) updateFlowBar(idx);
+        syncImportSubBar(tab);
         if (tab === 'revision') renderFsrsQueue();
         return res;
       };
       wrapped._flowHooked = true;
       root.switchStudioTab = wrapped;
     }
+    syncImportSubBar(typeof activeStudioTab !== 'undefined' ? activeStudioTab : 'knowledge');
     updateFlowBar();
     renderFsrsQueue();
   }
@@ -16175,6 +16457,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     const hitlBd = $('inicet-hitl-backdrop');
     bd?.addEventListener('click', e => { if (e.target === bd) closeQuickJump(); });
     hitlBd?.addEventListener('click', e => { if (e.target === hitlBd) closeHitlPrompt(); });
+    $('inicet-img-picker-backdrop')?.addEventListener('click', e => { if (e.target === $('inicet-img-picker-backdrop')) closeImagePicker(); });
     inp?.addEventListener('input', () => { qjSelected = 0; renderQuickJump(inp.value); });
     inp?.addEventListener('keydown', e => {
       const list = $('inicet-qj-list'), matches = list?._matches || [];
@@ -16191,13 +16474,14 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       if (e.key === 'Escape') {
         if (bd?.classList.contains('open')) closeQuickJump();
         if (hitlBd?.classList.contains('open')) closeHitlPrompt();
+        if ($('inicet-img-picker-backdrop')?.classList.contains('open')) closeImagePicker();
         return;
       }
       const tag = (e.target?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (!root.document.body.classList.contains('cc-mode') && /^[1-7]$/.test(e.key)) {
-        goToStep(Number(e.key) - 1);
+      if (!root.document.body.classList.contains('cc-mode') && /^[1-6]$/.test(e.key)) {
+        if (Number(e.key) <= 6) goToStep(Number(e.key) - 1);
       }
     });
   }
@@ -16212,7 +16496,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   }
 
   function recordBlindRecall() {
-    goToStep(2); // Step 3: Record & Primary
+    goToStep(1); // Step 2: Record
     if (typeof setStudioRecMode === 'function') setStudioRecMode('revise');
     else if (typeof root.setStudioRecMode === 'function') root.setStudioRecMode('revise');
     else $('rec-mode-revise')?.click();
@@ -16236,6 +16520,13 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     buildAndCopyHitlPrompt,
     recordBlindRecall,
     clearBlindRecall,
+    openImportMode,
+    toggleFocusBar,
+    toggleIbqCaptions,
+    openImagePicker,
+    closeImagePicker,
+    setImgPickerScope,
+    renderImagePicker,
     openQuickJump,
     closeQuickJump,
     updateFlowBar
