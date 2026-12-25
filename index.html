@@ -475,7 +475,8 @@
 .brand-title .version-chip{font-size:8px;padding:2px 5px}
 @media(max-width:520px){.brand-title .version-chip{font-size:7px;margin-left:2px;padding:1px 4px}}
 
-/* V11 tabs & AI controls restored so full Primary Audio -> Puzzle Patch -> Hidden Recall -> FSRS-6 loop works */
+/* Zero-API Mode: Hide in-app Gemini API controls while keeping Record/Primary & Recall/Self-Check tabs active */
+#api-status-pill,#token-usage-pill,.think-group,#btn-eval-ai,#btn-run-ai-audit,#btn-direct-audio-check,#btn-lean-audio-puzzle,#btn-process-primary-queue{display:none!important}
 #pane-knowledge .form-control{width:100%;box-sizing:border-box;background:var(--bg-canvas);color:var(--text-primary);border:1px solid var(--border);border-radius:9px;padding:10px;font:inherit;margin-top:5px}
 #pane-knowledge .card{margin-bottom:12px}
 #pane-knowledge .v11-row{padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--bg-canvas)}
@@ -774,7 +775,7 @@ body.cc-mode>.modal-backdrop{display:none!important}
   <div class="cc-side-note"><b>Safety posture</b><br>Defense Profile L3 · Validation, integrity and quarantine stay active.<br><span style="color:#fbbf24">Canonical promotion requires human approval.</span></div>
  </aside><main class="cc-main">
   <div id="cc-view-overview" class="cc-view">
-   <div class="cc-hero"><div><div class="cc-eyebrow">Study workspace · INI-CET 2027</div><h1>Make every source<br>become retained knowledge.</h1><p>Move from source material to validated facts, visual recall, reviewed patches and spaced repetition—with provenance visible at every stage.</p></div><div class="cc-hero-meta">LOCAL-FIRST STUDY FLOW<br><b style="color:#d6faff">Human-in-the-loop</b><br>AI proposes · You review · You approve</div></div>
+   <div class="cc-hero"><div><div class="cc-eyebrow">Study workspace · INI-CET 2027</div><h1>Make every source<br>become retained knowledge.</h1><p>Move from source material to validated facts, visual recall, reviewed patches and spaced repetition—with provenance visible at every stage.</p></div><div class="cc-hero-meta">Zero-API · Local-first<br><b style="color:#d6faff">Human-in-the-loop</b><br>AI proposes · You review · You approve</div></div>
    <div class="cc-grid">
     <div class="cc-card cc-span-3"><div class="cc-label">Active puzzle</div><div class="cc-kpi" id="cc-active-pieces">—</div><div class="cc-desc" id="cc-active-title">Loading active study item…</div></div>
     <div class="cc-card cc-span-3"><div class="cc-label">Function inventory</div><div class="cc-kpi" id="cc-function-count">—</div><div class="cc-desc">Registered function descriptors; inventory is not execution permission.</div></div>
@@ -817,6 +818,7 @@ body.cc-mode>.modal-backdrop{display:none!important}
         <option value="3">★★★3</option>
       </select>
       <button type="button" id="pace-status-pill" class="pace-pill" onclick="switchStudioTab('revision')" title="Open Pace &amp; Goal Calculator">⚡ Pace: --</button>
+      <button type="button" id="zero-api-pill" class="api-pill ready" onclick="INICET_FLOW.openHitlPrompt()" title="No API key needed — uses external Gemini copy-paste prompts only">🔒 Zero-API · External AI</button>
       <button type="button" id="api-status-pill" class="api-pill" onclick="openSettingsModal()">⚙️ API Key</button>
       <button type="button" id="token-usage-pill" class="token-pill" onclick="openUsageModal()">📊 0 tok</button>
       <div class="think-group" role="group" aria-label="AI Thinking Level" title="Gemini Thinking Level">
@@ -835,7 +837,8 @@ body.cc-mode>.modal-backdrop{display:none!important}
         <option value="session::4_night">🌙 Night</option>
       </select>
       <button type="button" class="btn" onclick="openNewTopicModal()">+ Topic</button>
-      <button type="button" class="btn" onclick="exportBackupJSON()">Backup</button>
+      <button type="button" class="btn" onclick="exportBackupJSON()" title="Export JSON data (text, puzzles, FSRS history)">Backup JSON</button>
+      <button type="button" class="btn" onclick="exportImageMediaArchive().then(r=>showToast?.('Exported '+r.entryCount+' image(s) archive!')).catch(e=>showToast?.('Image archive: '+e.message))" title="Export binary Image Vault archive (INICET_IMAGE_VAULT_DB)">Img Archive</button>
       <button type="button" class="btn" onclick="document.getElementById('import-json-input').click()">Restore</button>
       <button type="button" id="bin-header-pill" class="bin-pill" onclick="openBinModal()" title="7-Day Soft-Delete Bin">🗑️ Bin (0)</button>
       <button type="button" class="btn btn-soft-cyan" onclick="cleanLocalStudioStateZeroAI()">🧹 Clean</button>
@@ -1192,7 +1195,7 @@ body.cc-mode>.modal-backdrop{display:none!important}
               <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.copyImagePrompt()">🖼️ Copy Image Manifest Prompt</button>
             </div>
           </div>
-          <div class="card-sub">Use this tab separately from JSON extraction: select each original PDF here to extract its actual embedded images locally (zero AI calls), crop vector/page diagrams when needed, classify each image by subject/topic, then save to the Image Vault. Repeat for every PDF; keep each image distinct and retain its PDF name and page number. JSON image records provide metadata/links, not the original pixel assets.</div>
+          <div class="card-sub">Zero-AI local image extractor (<b>skip if your topic has no images</b> — go straight to <b>2. Knowledge Engine</b> for JSON import). Select each original PDF here to extract embedded images locally, crop vector/page diagrams when needed, classify each image by subject/topic, then save to the Image Vault. Repeat for every PDF; keep each image distinct and retain its PDF name and page number. JSON image records provide metadata/links, not the original pixel assets.</div>
           <label class="pdf-dropzone" for="pdf-file-input">
             <div style="font-size:24px;">📑</div>
             <div style="font-size:13px;font-weight:800;">Tap to Pick a Topic / Chapter PDF (&le;14.5 MB)</div>
@@ -1464,7 +1467,8 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <button type="button" id="btn-eval-ai" class="btn btn-cyan" onclick="setRevisionEvalMode('ai')">🤖 AI Audit Mode</button>
             <button type="button" id="btn-run-ai-audit" class="btn btn-soft-cyan" style="display:none" onclick="runAiRevisionAuditFromUI()">▶ Run AI Audit &amp; Update Revision</button>
-            <button type="button" id="btn-eval-self" class="btn" onclick="setRevisionEvalMode('self')">🎚️ Self-Compare (No AI)</button>
+            <button type="button" id="btn-eval-self" class="btn btn-cyan" onclick="setRevisionEvalMode('self')">🎚️ Self-Compare (Zero-API)</button>
+            <button type="button" class="btn btn-soft-amber" onclick="INICET_FLOW.recordBlindRecall()" title="Jump to recorder in Uninterrupted Revision mode">🎙️ Record Blind Recall</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span id="badge-ai-score" class="pill-mini pill-empty">AI: --</span>
@@ -4270,7 +4274,7 @@ Return STRICT JSON: {"medicallyAccurate":true,"overallFeedback":"...","factualEr
 
     // === BATCH 2: TWO-MODE REVISION CANVAS, NOTCHED SLIDER, SCRATCHPAD & SWIPE DRAWER ===
     const NOTCHED_STAMPS = [15, 28, 57, 67, 70, 80, 88, 95, 100];
-    let revisionEvalMode = 'ai';
+    let revisionEvalMode = 'self';
     let activeScratchpadText = '';
     let isRecordingScratchNote = false;
     let revPrimaryUrl = null, revLatestUrl = null;
@@ -4309,7 +4313,7 @@ Return STRICT JSON: {"medicallyAccurate":true,"overallFeedback":"...","factualEr
       const p = getActivePuzzle();
       if (!p) return showToast('Select a topic before running the AI audit.');
       if (!revisionRecallIsComplete(p)) return showToast('Complete uninterrupted revision before running the AI audit.');
-      if (revisionEvalMode !== 'ai') setRevisionEvalMode('ai');
+      /* Zero-API default: keep user's selected mode (defaults to 'self') */
       const transcript = String(p.revisionTranscript || '').trim();
       if (!transcript) return showToast('No completed revision transcript is available.');
       const btn = document.getElementById('btn-run-ai-audit');
@@ -16111,6 +16115,16 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     });
   }
 
+  // Jump smoothly to Step 3 (Record & Primary) in Uninterrupted Revision mode
+  function recordBlindRecall() {
+    goToStep(2); // Step 3: Record & Primary
+    if (typeof setStudioRecMode === 'function') setStudioRecMode('revise');
+    else if (typeof root.setStudioRecMode === 'function') root.setStudioRecMode('revise');
+    else $('rec-mode-revise')?.click();
+    $('main-record-btn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    (typeof showToast === 'function' ? showToast : root.showToast)?.('Uninterrupted Revision mode ready — tap Start Recording for blind recall!');
+  }
+
   root.INICET_FLOW = Object.freeze({
     prev: () => goToStep(currentStepIndex() - 1),
     next: () => goToStep(currentStepIndex() + 1),
@@ -16125,6 +16139,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     closeHitlPrompt,
     openFullHitlWorkspace,
     buildAndCopyHitlPrompt,
+    recordBlindRecall,
     openQuickJump,
     closeQuickJump,
     updateFlowBar
