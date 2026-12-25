@@ -501,6 +501,16 @@
       margin-right: auto !important;
     }
 
+    /* Collapse the bulky Master Socket registry inside classic tabs unless explicitly toggled */
+    body:not(.show-master-socket) #v180-master-socket {
+      display: none !important;
+    }
+    body.show-master-socket #v180-master-socket {
+      display: block !important;
+      margin: 12px 18px !important;
+      animation: inicetFadeSlide 0.18s ease-out;
+    }
+
     /* Fix Command Center scrolling & spacing so Overview fits cleanly on laptop viewports */
     body.cc-mode {
       height: auto !important;
@@ -514,9 +524,52 @@
     }
     #inicet-command-center .cc-top { margin-bottom: 10px; }
     #inicet-command-center .cc-hero { padding: 14px 16px; margin-bottom: 10px; }
-    #inicet-command-center .cc-card { padding: 11px 13px; }
+    #inicet-command-center .cc-card { padding: 11px 13px; transition: border-color 0.16s ease, box-shadow 0.16s ease; }
     #inicet-command-center .cc-grid { gap: 10px; }
     #inicet-command-center .cc-foot { margin-top: 10px; padding-top: 8px; }
+
+    /* Smooth micro-interactions inspired by Linear / Notion / Obsidian */
+    @keyframes inicetFadeSlide {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .tab-pane.active,
+    .cc-view:not([hidden]) {
+      animation: inicetFadeSlide 0.18s ease-out;
+    }
+    .cc-workflow, .cc-nav, .cc-btn, .studio-tab, .btn {
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .cc-workflow:hover {
+      border-color: rgba(56, 189, 248, 0.55) !important;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+    }
+    .cc-node-btn {
+      font: inherit;
+      cursor: pointer;
+      color: var(--cc-text);
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+    .cc-node-btn:hover {
+      border-color: #22d3ee !important;
+      background: rgba(6, 182, 212, 0.18) !important;
+      color: #fff !important;
+      transform: translateY(-1px);
+    }
+
+    /* Crisp keyboard focus rings */
+    :focus-visible {
+      outline: 2px solid #22d3ee !important;
+      outline-offset: 2px;
+    }
+
+    /* Sleek dark scrollbars */
+    * { scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.45) transparent; }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.42); border-radius: 999px; }
+    *::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.58); }
 
     /* Ensure classic workspace fills viewport cleanly without top-header clipping */
     body:not(.cc-mode):not(.show-diagnostics) > .top-header {
@@ -528,13 +581,165 @@
       overflow: hidden;
     }
 
-    /* Fix unreadable <select> dropdown contrast inside Core Engine & diagnostic panels */
+    /* Guided Pipeline Flow Bar under .studio-tabs */
+    .pipeline-flow-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 6px 14px;
+      background: linear-gradient(90deg, rgba(15, 23, 42, 0.96), rgba(9, 14, 26, 0.96));
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 11px;
+    }
+    .pf-left, .pf-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pf-label {
+      font-weight: 800;
+      color: #67e8f9;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .pf-progress {
+      width: 96px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.22);
+      overflow: hidden;
+    }
+    .pf-progress > span {
+      display: block;
+      height: 100%;
+      width: 20%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #06b6d4, #22d3ee, #10b981);
+      transition: width 0.22s ease;
+    }
+    .pf-step-text {
+      color: var(--text-secondary);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .pf-btn {
+      min-height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .pf-btn:hover { background: var(--bg-hover); color: #fff; border-color: #22d3ee; }
+    .pf-btn.active { background: rgba(6, 182, 212, 0.22); border-color: #22d3ee; color: #a5f3fc; }
+    .pf-kbd {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9.5px;
+      color: #cbd5e1;
+      margin-left: 4px;
+    }
+
+    /* Quick Jump Command Palette (Cmd/Ctrl+K) */
+    .qj-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 12vh;
+    }
+    .qj-backdrop.open { display: flex; }
+    .qj-dialog {
+      width: min(520px, 92vw);
+      background: #0f172a;
+      border: 1px solid rgba(34, 211, 238, 0.5);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+      animation: inicetFadeSlide 0.14s ease-out;
+    }
+    .qj-input {
+      width: 100%;
+      padding: 13px 16px;
+      background: #090e1a;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      color: #f8fafc;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .qj-list {
+      max-height: 300px;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .qj-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      text-align: left;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .qj-item:hover, .qj-item.selected {
+      background: rgba(6, 182, 212, 0.2);
+      color: #fff;
+    }
+    .qj-item small {
+      color: #94a3b8;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    /* Fix unreadable <select>, <input>, and <textarea> contrast inside Core Engine & diagnostic panels */
     #v167-core-panel select,
     #v167-core-panel option,
+    #v167-core-panel input,
+    #v167-core-panel textarea,
     section[id^="v"] select,
-    section[id^="v"] option {
-      background: #0f172a;
-      color: #f8fafc;
+    section[id^="v"] option,
+    section[id^="v"] input,
+    section[id^="v"] textarea {
+      background: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: rgba(148, 163, 184, 0.35) !important;
+    }
+    #v167-core-panel input::placeholder,
+    #v167-core-panel textarea::placeholder,
+    section[id^="v"] input::placeholder,
+    section[id^="v"] textarea::placeholder {
+      color: #94a3b8 !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
@@ -581,7 +786,7 @@ body.cc-mode>.modal-backdrop{display:none!important}
       <div class="cc-workflow"><div>🧩</div><strong>3 · Train recall</strong><p>Use puzzle pieces, image cues, audio recall and reviewed patches.</p><button class="cc-btn" onclick="INICET_COMMAND_CENTER.openClassic('puzzle')">Open puzzle</button></div>
      </div></div>
     <div class="cc-card cc-span-4"><div class="cc-card-head"><h3>Integrity posture</h3><span class="cc-status warn">Staging</span></div><div class="cc-list"><div class="cc-row"><span>Defense profile</span><b style="color:var(--cc-green)">L3</b></div><div class="cc-row"><span>Canonical writes</span><b>Guarded</b></div><div class="cc-row"><span>AI approval authority</span><b>None</b></div><div class="cc-row"><span>Browser acceptance</span><b>Pending</b></div></div></div>
-    <div class="cc-card cc-span-7"><h3>Pipeline map</h3><div class="cc-graph"><span class="cc-node">PDF / Source</span><span class="cc-arrow">→</span><span class="cc-node">Parser</span><span class="cc-arrow">→</span><span class="cc-node">Provenance</span><span class="cc-arrow">→</span><span class="cc-node">Reconciliation</span><span class="cc-arrow">→</span><span class="cc-node">Human review</span><span class="cc-arrow">→</span><span class="cc-node">Knowledge</span><span class="cc-arrow">→</span><span class="cc-node">Puzzle / FSRS</span></div><div class="cc-desc">Image and audio branches converge on reviewable puzzle candidates. Patch promotion remains a separate human-approved boundary.</div></div>
+    <div class="cc-card cc-span-7"><h3>Pipeline map</h3><div class="cc-graph" role="navigation" aria-label="Pipeline stages"><button type="button" class="cc-node cc-node-btn" onclick="INICET_COMMAND_CENTER.openClassic('pdf')">PDF / Source</button><span class="cc-arrow">→</span><button type="button" class="cc-node cc-node-btn" onclick="INICET_FLOW.openMasterSocket()">Parser</button><span class="cc-arrow">→</span><button type="button" class="cc-node cc-node-btn" onclick="INICET_COMMAND_CENTER.openClassic('vault')">Provenance</button><span class="cc-arrow">→</span><button type="button" class="cc-node cc-node-btn" onclick="INICET_COMMAND_CENTER.openClassic('knowledge')">Reconciliation</button><span class="cc-arrow">→</span><button type="button" class="cc-node cc-node-btn" onclick="INICET_COMMAND_CENTER.view('processing')">Human review</button><span class="cc-arrow">→</span><button type="button" class="cc-node cc-node-btn" onclick="INICET_COMMAND_CENTER.openClassic('knowledge')">Knowledge</button><span class="cc-arrow">→</span><button type="button" class="cc-node cc-node-btn" onclick="INICET_COMMAND_CENTER.openClassic('revision')">Puzzle / FSRS</button></div><div class="cc-desc">Image and audio branches converge on reviewable puzzle candidates. Patch promotion remains a separate human-approved boundary.</div></div>
     <div class="cc-card cc-span-5"><h3>Continue working</h3><div class="cc-list"><div class="cc-row"><span>Review the canonical knowledge queue</span><button class="cc-btn" onclick="INICET_COMMAND_CENTER.openClassic('knowledge')">Open ↗</button></div><div class="cc-row"><span>Inspect image provenance</span><button class="cc-btn" onclick="INICET_COMMAND_CENTER.openClassic('vault')">Open ↗</button></div><div class="cc-row"><span>Run revision session</span><button class="cc-btn" onclick="INICET_COMMAND_CENTER.openClassic('revision')">Open ↗</button></div></div></div>
    </div>
   </div>
@@ -710,15 +915,27 @@ body.cc-mode>.modal-backdrop{display:none!important}
         </div>
       </div>
 
-      <nav class="studio-tabs">
-        <button type="button" id="stab-knowledge" class="studio-tab active" onclick="switchStudioTab('knowledge')">🧠 1. Knowledge Engine</button>
+      <nav class="studio-tabs" aria-label="Study pipeline tabs">
         <button type="button" id="stab-pdf" class="studio-tab" onclick="switchStudioTab('pdf')">📄 1. Source PDF</button>
-        <button type="button" id="stab-transcript" style="display:none" class="studio-tab active" onclick="switchStudioTab('transcript')">🎙️ 2. Record &amp; Transcript</button>
-        <button type="button" id="stab-puzzle" class="studio-tab" onclick="switchStudioTab('puzzle')">🧩 3. Puzzle &amp; Voice Patch</button>
-        <button type="button" id="stab-recall" style="display:none" class="studio-tab" onclick="switchStudioTab('recall')">🧠 4. Recall &amp; Fact-Check</button>
+        <button type="button" id="stab-knowledge" class="studio-tab active" onclick="switchStudioTab('knowledge')">🧠 2. Knowledge Engine</button>
+        <button type="button" id="stab-transcript" style="display:none" class="studio-tab active" onclick="switchStudioTab('transcript')">🎙️ Record &amp; Transcript</button>
+        <button type="button" id="stab-puzzle" class="studio-tab" onclick="switchStudioTab('puzzle')">🧩 3. Puzzle &amp; Patch</button>
+        <button type="button" id="stab-recall" style="display:none" class="studio-tab" onclick="switchStudioTab('recall')">🧠 Recall &amp; Fact-Check</button>
+        <button type="button" id="stab-vault" class="studio-tab" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 4. Image Vault</button>
         <button type="button" id="stab-revision" class="studio-tab" onclick="switchStudioTab('revision')">📚 5. Revision &amp; Goals</button>
-        <button type="button" id="stab-vault" class="studio-tab" id="pdf-act-open-vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 6. Image Vault</button>
       </nav>
+      <div class="pipeline-flow-bar" id="inicet-pipeline-flow-bar" role="region" aria-label="Guided pipeline flow">
+        <div class="pf-left">
+          <span class="pf-label" id="pf-current-label">Step 2 of 5 · Knowledge Engine</span>
+          <div class="pf-progress" aria-hidden="true"><span id="pf-progress-fill" style="width:40%"></span></div>
+        </div>
+        <div class="pf-right">
+          <button type="button" class="pf-btn" id="pf-prev-btn" onclick="INICET_FLOW.prev()">← Prev</button>
+          <button type="button" class="pf-btn" id="pf-next-btn" onclick="INICET_FLOW.next()">Next →</button>
+          <button type="button" class="pf-btn" id="pf-socket-btn" onclick="INICET_FLOW.toggleMasterSocket()">⚙ Prompt Registry</button>
+          <button type="button" class="pf-btn" onclick="INICET_FLOW.openQuickJump()">Jump <span class="pf-kbd">⌘K</span></button>
+        </div>
+      </div>
 
       <!-- V11 KNOWLEDGE ENGINE: independent import, validation and reconciliation -->
       <section id="pane-knowledge" class="tab-pane active">
@@ -15426,6 +15643,197 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
  function init(){refresh();root.document.querySelectorAll('.top-header').forEach(h=>{if(!$('cc-open-btn')){const b=root.document.createElement('button');b.id='cc-open-btn';b.type='button';b.className='btn btn-soft-cyan';b.textContent='⌂ Workspace';b.addEventListener('click',()=>{root.document.body.classList.add('cc-mode');$('inicet-command-center').hidden=false;$('inicet-command-center').scrollIntoView({behavior:'smooth'});view('overview')});h.querySelector('.header-right')?.prepend(b);}});}
  if(/[?&]debug=1\b/.test(root.location.search))root.document.body.classList.add('show-diagnostics');updateDiagButton();root.INICET_COMMAND_CENTER=Object.freeze({view,openClassic,refresh,inspectFunction,showInventory,auditActors,runBoundaries,toggleDiagnostics});
  if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})(window);
+</script>
+
+
+<div class="qj-backdrop" id="inicet-qj-backdrop" role="dialog" aria-modal="true" aria-label="Quick Jump Palette">
+  <div class="qj-dialog">
+    <input type="text" id="inicet-qj-input" class="qj-input" placeholder="Jump to any stage, tab, or governance view… (Esc to close)" autocomplete="off" />
+    <div class="qj-list" id="inicet-qj-list"></div>
+  </div>
+</div>
+<script id="inicet-flow-ux-runtime">
+(function(root){
+  'use strict';
+  const STEPS = [
+    { key: 'pdf',       label: 'Source PDF',        hint: 'Capture & extract PDF ledger' },
+    { key: 'knowledge', label: 'Knowledge Engine',  hint: 'Validate, reconcile & approve' },
+    { key: 'puzzle',    label: 'Puzzle & Patch',    hint: 'Build active recall pieces' },
+    { key: 'vault',     label: 'Image Vault',       hint: 'Inspect IBQ provenance & sketches' },
+    { key: 'revision',  label: 'Revision & Goals',  hint: 'Run FSRS & exam pacing' }
+  ];
+  const JUMP_ITEMS = [
+    { title: '⌂ Command Center · Overview',  sub: 'Workspace home',          run: () => root.INICET_COMMAND_CENTER?.view('overview') },
+    { title: '📄 1. Source PDF',             sub: 'Pipeline step 1 · Key 1', run: () => root.INICET_COMMAND_CENTER?.openClassic('pdf') },
+    { title: '🧠 2. Knowledge Engine',       sub: 'Pipeline step 2 · Key 2', run: () => root.INICET_COMMAND_CENTER?.openClassic('knowledge') },
+    { title: '🧩 3. Puzzle & Patch',         sub: 'Pipeline step 3 · Key 3', run: () => root.INICET_COMMAND_CENTER?.openClassic('puzzle') },
+    { title: '🖼️ 4. Image Vault',            sub: 'Pipeline step 4 · Key 4', run: () => root.INICET_COMMAND_CENTER?.openClassic('vault') },
+    { title: '📚 5. Revision & Goals',       sub: 'Pipeline step 5 · Key 5', run: () => root.INICET_COMMAND_CENTER?.openClassic('revision') },
+    { title: '⚙ Toggle Prompt Registry',     sub: 'Master Socket V18.0.0',   run: () => toggleMasterSocket() },
+    { title: '⌘ Settings / Processing',      sub: 'Governance & audits',     run: () => root.INICET_COMMAND_CENTER?.view('processing') },
+    { title: '🧪 Toggle Diagnostic Panels',  sub: 'Show/hide 49 sections',   run: () => root.INICET_COMMAND_CENTER?.toggleDiagnostics() }
+  ];
+
+  const $ = id => root.document.getElementById(id);
+
+  function currentStepIndex() {
+    for (let i = 0; i < STEPS.length; i++) {
+      const btn = $('stab-' + STEPS[i].key);
+      if (btn && btn.classList.contains('active')) return i;
+    }
+    return 1;
+  }
+
+  function updateFlowBar(idxOverride) {
+    const idx = typeof idxOverride === 'number' ? idxOverride : currentStepIndex();
+    const step = STEPS[idx] || STEPS[1];
+    const label = $('pf-current-label');
+    const fill = $('pf-progress-fill');
+    const prev = $('pf-prev-btn');
+    const next = $('pf-next-btn');
+    if (label) label.textContent = `Step ${idx + 1} of ${STEPS.length} · ${step.label}`;
+    if (fill) fill.style.width = `${Math.round(((idx + 1) / STEPS.length) * 100)}%`;
+    if (prev) prev.disabled = idx <= 0;
+    if (next) next.disabled = idx >= STEPS.length - 1;
+    const sockBtn = $('pf-socket-btn');
+    if (sockBtn) {
+      const on = root.document.body.classList.contains('show-master-socket');
+      sockBtn.classList.toggle('active', on);
+      sockBtn.textContent = on ? '🙈 Hide Prompt Registry' : '⚙ Prompt Registry';
+    }
+  }
+
+  function goToStep(idx) {
+    const clamped = Math.max(0, Math.min(STEPS.length - 1, idx));
+    const key = STEPS[clamped].key;
+    if (typeof root.switchStudioTab === 'function') {
+      root.switchStudioTab(key);
+    } else {
+      $('stab-' + key)?.click();
+    }
+    updateFlowBar(clamped);
+  }
+
+  function toggleMasterSocket(force) {
+    const body = root.document.body;
+    const next = typeof force === 'boolean' ? force : !body.classList.contains('show-master-socket');
+    body.classList.toggle('show-master-socket', next);
+    updateFlowBar();
+    if (next) $('v180-master-socket')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function openMasterSocket() {
+    root.INICET_COMMAND_CENTER?.openClassic('pdf');
+    toggleMasterSocket(true);
+  }
+
+  let qjSelected = 0;
+  function renderQuickJump(query) {
+    const list = $('inicet-qj-list');
+    if (!list) return;
+    const q = (query || '').trim().toLowerCase();
+    const matches = JUMP_ITEMS.filter(it => !q || (it.title + ' ' + it.sub).toLowerCase().includes(q));
+    list.replaceChildren();
+    if (qjSelected >= matches.length) qjSelected = 0;
+    matches.forEach((it, idx) => {
+      const btn = root.document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'qj-item' + (idx === qjSelected ? ' selected' : '');
+      const left = root.document.createElement('span');
+      left.textContent = it.title;
+      const right = root.document.createElement('small');
+      right.textContent = it.sub;
+      btn.append(left, right);
+      btn.addEventListener('click', () => { closeQuickJump(); it.run(); });
+      list.appendChild(btn);
+    });
+    if (!matches.length) {
+      const empty = root.document.createElement('div');
+      empty.style.cssText = 'padding:14px;text-align:center;color:#94a3b8;font-size:12px;';
+      empty.textContent = 'No matching view or stage.';
+      list.appendChild(empty);
+    }
+    list._matches = matches;
+  }
+
+  function openQuickJump() {
+    const bd = $('inicet-qj-backdrop');
+    const inp = $('inicet-qj-input');
+    if (!bd || !inp) return;
+    qjSelected = 0;
+    inp.value = '';
+    renderQuickJump('');
+    bd.classList.add('open');
+    setTimeout(() => inp.focus(), 10);
+  }
+
+  function closeQuickJump() {
+    $('inicet-qj-backdrop')?.classList.remove('open');
+  }
+
+  // Wrap switchStudioTab so the pipeline progress bar stays in sync from ANY trigger
+  function hookTabSwitcher() {
+    if (typeof root.switchStudioTab === 'function' && !root.switchStudioTab._flowHooked) {
+      const orig = root.switchStudioTab;
+      const wrapped = function(tab) {
+        const res = orig.apply(this, arguments);
+        const idx = STEPS.findIndex(s => s.key === tab);
+        if (idx >= 0) updateFlowBar(idx);
+        return res;
+      };
+      wrapped._flowHooked = true;
+      root.switchStudioTab = wrapped;
+    }
+    updateFlowBar();
+  }
+
+  function init() {
+    hookTabSwitcher();
+    const bd = $('inicet-qj-backdrop');
+    const inp = $('inicet-qj-input');
+    bd?.addEventListener('click', e => { if (e.target === bd) closeQuickJump(); });
+    inp?.addEventListener('input', () => { qjSelected = 0; renderQuickJump(inp.value); });
+    inp?.addEventListener('keydown', e => {
+      const list = $('inicet-qj-list');
+      const matches = list?._matches || [];
+      if (e.key === 'ArrowDown') { e.preventDefault(); qjSelected = Math.min(matches.length - 1, qjSelected + 1); renderQuickJump(inp.value); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); qjSelected = Math.max(0, qjSelected - 1); renderQuickJump(inp.value); }
+      else if (e.key === 'Enter' && matches[qjSelected]) { e.preventDefault(); closeQuickJump(); matches[qjSelected].run(); }
+    });
+
+    root.document.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (bd?.classList.contains('open')) closeQuickJump(); else openQuickJump();
+        return;
+      }
+      if (e.key === 'Escape' && bd?.classList.contains('open')) {
+        closeQuickJump();
+        return;
+      }
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!root.document.body.classList.contains('cc-mode') && /^[1-5]$/.test(e.key)) {
+        goToStep(Number(e.key) - 1);
+      }
+    });
+  }
+
+  root.INICET_FLOW = Object.freeze({
+    prev: () => goToStep(currentStepIndex() - 1),
+    next: () => goToStep(currentStepIndex() + 1),
+    goToStep,
+    toggleMasterSocket,
+    openMasterSocket,
+    openQuickJump,
+    closeQuickJump,
+    updateFlowBar
+  });
+
+  if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', init, { once: true });
+  else init();
 })(window);
 </script>
 
