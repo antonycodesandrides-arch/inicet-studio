@@ -5870,32 +5870,46 @@ async function cropPdfPageRegionBlob(pdfFile, pageNum, box = { x: 0, y: 0, w: 1,
       else { switchStudioTab('transcript'); toggleStudioRecording(); }
     }
 
+    async function deletePlaylistClipDirect(clipKey, pieceId, cue) {
+      clipSheetCtx = { clipKey: clipKey || '', pieceId: pieceId || '', cue: cue || '', slot: '', playerId: 'master-audio-player' };
+      await clipSheetDeleteClip();
+    }
+
     async function clipSheetDeleteClip() {
       const p = getActivePuzzle(); if (!p) return;
+      const clipKey = String(clipSheetCtx.clipKey || '');
+      const resolvedPieceId = clipSheetCtx.pieceId || (clipKey.includes('__patch__') ? clipKey.split('__patch__')[1] : '');
       const prevDur = p.primaryDurationSec || 0;
-      const isPrimary = !!clipSheetCtx.clipKey?.endsWith('__primary');
-      if (clipSheetCtx.pieceId) {
-        const pc = p.pieces.find(x => x.id === clipSheetCtx.pieceId);
+      const isPrimary = clipKey.endsWith('__primary');
+      if (resolvedPieceId) {
+        const pc = (p.pieces || []).find(x => x.id === resolvedPieceId);
         if (pc) pc.patchRecorded = false;
       } else if (isPrimary) {
         p.hasPrimaryAudio = false;
         p.primaryDurationSec = 0;
       }
-      if (clipSheetCtx.clipKey) {
+      if (clipKey && Array.isArray(p.masterPatchAudioKeys)) {
+        p.masterPatchAudioKeys = p.masterPatchAudioKeys.filter(k => k !== clipKey);
+      }
+      if (clipKey) {
+        try { await deleteBlobsFromIDB([clipKey]); } catch (e) { console.warn('Could not delete clip blob:', e); }
+        const mp = document.getElementById('master-audio-player');
+        if (mp) { try { mp.pause(); } catch {} mp.removeAttribute('src'); mp.load(); }
         pushToRecycleBin({
           kind: 'clip',
           label: clipSheetCtx.cue || (isPrimary ? 'Primary Teach-Out Audio' : 'Voice Patch Audio'),
           subject: p.subject,
-          originMeta: { puzzleId: p.id, pieceId: clipSheetCtx.pieceId || '', isPrimary, prevDur },
-          payload: { clipKey: clipSheetCtx.clipKey },
-          blobKeys: [clipSheetCtx.clipKey]
+          originMeta: { puzzleId: p.id, pieceId: resolvedPieceId || '', isPrimary, prevDur },
+          payload: { clipKey },
+          blobKeys: []
         });
       }
       persistPuzzles();
       renderTaxonomyTree();
       renderActivePuzzle();
+      if (typeof refreshPlaylistClips === 'function') await refreshPlaylistClips(p);
       closeClipActionSheet();
-      showToast('🗑️ Moved audio clip to 7-Day Bin.');
+      showToast('🗑️ Audio clip deleted permanently.');
     }
 
     async function buildPuzzleFromAudioNoFactCheck() {
@@ -8002,8 +8016,9 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       for(const rec of (p.primarySessionAudioIds||[])){ if(await loadBlob(rec.blobKey)) clips.push({key:rec.blobKey,label:`Session Primary #${rec.sequence}: ${rec.subtopic||p.subtopic}`}); }
       for(let i=0;i<(p.pieces||[]).length;i++){const pc=p.pieces[i];if(pc.patchRecorded){const key=`${p.id}__patch__${pc.id}`;if(await loadBlob(key))clips.push({key,label:`Patch #${i+1}: ${pc.cue}`});}}
       const listEl=document.getElementById('playlist-clips'); if(!listEl)return;
-      listEl.innerHTML=clips.map((c,idx)=>`<div class="clip-row" data-clip-idx="${idx}"><span>${escapeHTML(c.label)}</span><button type="button" class="btn" style="min-height:24px;font-size:10px;" onclick="playClipKey('${escapeJsAttr(c.key)}')">▶ Play</button></div>`).join('')||'<div style="font-size:11.5px;color:var(--text-muted);">No clips yet.</div>';
-      listEl.querySelectorAll('.clip-row').forEach((row,idx)=>{const c=clips[idx];if(c)bindLongPressClip(row,{clipKey:c.key,pieceId:'',cue:c.label,playerId:'master-audio-player'});});
+      const getClipPieceId = k => String(k || '').includes('__patch__') ? String(k).split('__patch__')[1] : '';
+      listEl.innerHTML=clips.map((c,idx)=>`<div class="clip-row" data-clip-idx="${idx}"><span>${escapeHTML(c.label)}</span><div style="display:flex;gap:5px;flex-shrink:0;"><button type="button" class="btn" style="min-height:24px;font-size:10px;" onclick="playClipKey('${escapeJsAttr(c.key)}')">▶ Play</button><button type="button" class="btn btn-soft-rose" style="min-height:24px;font-size:10px;padding:0 7px;" title="Delete audio clip" onclick="deletePlaylistClipDirect('${escapeJsAttr(c.key)}','${escapeJsAttr(getClipPieceId(c.key))}','${escapeJsAttr(c.label)}')">🗑</button></div></div>`).join('')||'<div style="font-size:11.5px;color:var(--text-muted);">No clips yet.</div>';
+      listEl.querySelectorAll('.clip-row').forEach((row,idx)=>{const c=clips[idx];if(c)bindLongPressClip(row,{clipKey:c.key,pieceId:getClipPieceId(c.key),cue:c.label,playerId:'master-audio-player'});});
       const promoted=!!(p.masterPatchAudioKeys&&p.masterPatchAudioKeys.length);
       const btn=document.querySelector('button[onclick="promotePatchesToPrimary()"]'); if(btn){btn.textContent=promoted?'✓ Merged & Primary':'⭐ Merge & Promote Patches to Primary';}
     };
