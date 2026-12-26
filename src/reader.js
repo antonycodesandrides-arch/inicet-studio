@@ -203,6 +203,7 @@
           </div>
           <div style="font-size:10.5px;color:#94a3b8;margin-top:3px;">Cue: <b style="color:#fde68a;">${esc(it.cue)}</b>${pgTxt}</div>
           ${it.patchScript && it.patchScript !== it.fact ? `<div style="font-size:11px;color:#cbd5e1;margin-top:3px;">↳ ${esc(it.patchScript)}</div>` : ''}
+          ${it.visualImages && it.visualImages.length ? `<div class="reader-thumb-row" data-img-keys="${esc(it.visualImages.map(v => v.key).join(','))}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"></div>` : ''}
         </div>`;
       };
       return `<div class="card reader-group-card">
@@ -221,6 +222,37 @@
         ${traps.length ? `<div class="reader-section-label" style="color:#fda4af;">50/50 Traps &amp; Distinctions</div>${traps.map(renderItem).join('')}` : ''}
       </div>`;
     }).join('');
+    hydrateThumbnails();
+  }
+
+  let readerBlobUrls = [];
+  async function hydrateThumbnails() {
+    readerBlobUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
+    readerBlobUrls = [];
+    const loadImg = root.INICET_READER_LOAD_IMG;
+    if (typeof loadImg !== 'function') return;
+    const rows = root.document?.querySelectorAll('#lib-reader-content .reader-thumb-row') || [];
+    for (const row of rows) {
+      const keys = String(row.dataset.imgKeys || '').split(',').map((s) => s.trim()).filter(Boolean);
+      row.replaceChildren();
+      for (const k of keys) {
+        try {
+          const blob = await loadImg(k);
+          if (!blob) continue;
+          const url = URL.createObjectURL(blob);
+          readerBlobUrls.push(url);
+          const img = root.document.createElement('img');
+          img.src = url;
+          img.alt = k;
+          img.title = 'Tap to annotate with iPad Pen';
+          img.style.cssText = 'max-height:110px;max-width:170px;object-fit:contain;border-radius:7px;border:1px solid rgba(129,140,248,.5);background:#020617;cursor:zoom-in;';
+          img.addEventListener('click', () => {
+            if (typeof root.openIbqSketchModal === 'function') root.openIbqSketchModal(k, k);
+          });
+          row.appendChild(img);
+        } catch {}
+      }
+    }
   }
 
   function jumpToPuzzle(puzzleId, stepIdx) {
@@ -241,6 +273,7 @@
     setQuery,
     render,
     jumpToPuzzle,
+    hydrateThumbnails,
     printStudySheet
   });
 })(window);

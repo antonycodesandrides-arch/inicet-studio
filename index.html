@@ -1500,9 +1500,11 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <div id="lib-storage-badge" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+              <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_PIG.runAndRender('smart-pig-report')">🐖 Smart Pig Check</button>
               <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_READER.printStudySheet()">🖨️ Print Study Sheet</button>
             </div>
           </div>
+          <div id="smart-pig-report" style="display:none;margin-bottom:10px;padding:10px;border-radius:10px;background:rgba(9,14,26,.85);border:1px solid var(--c-amber-border);"></div>
           <div id="lib-source-ledger" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
 
@@ -1995,12 +1997,13 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             <button type="button" id="vf-scope-subj" class="btn btn-cyan" onclick="setVaultScope('subject')">📌 Active Subject</button>
             <button type="button" id="vf-scope-all" class="btn" onclick="setVaultScope('all')">🌐 All 19 Subjects</button>
             <button type="button" id="vf-scope-unclassified" class="btn" onclick="setVaultScope('unclassified')">⚠️ Unclassified</button>
+            <button type="button" id="vf-scope-unlinked" class="btn" onclick="setVaultScope('unlinked')">🔗 Unlinked</button>
             <span id="local-vault-heading" class="pill-mini pill-amber">0 saved</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;justify-content:flex-end;min-width:210px;">
             <input id="vault-search-input" class="form-control" style="max-width:240px;" type="search" placeholder="Search name, topic, P04..." oninput="renderLocalImageVault()" />
             <select id="vault-taxonomy-filter" class="form-control" style="max-width:190px;" onchange="renderLocalImageVault()"><option value="">All classifications</option><option value="classified">Classified only</option><option value="unclassified">Unclassified only</option></select>
-            <button type="button" class="btn btn-soft-amber" onclick="switchStudioTab('pdf')">+ Extract from PDF</button>
+            <button type="button" class="btn btn-soft-amber" onclick="INICET_FLOW.openImportMode('pdf')">+ Extract from PDF</button>
           </div>
         </div>
         <div class="card">
@@ -5867,7 +5870,7 @@ async function cropPdfPageRegionBlob(pdfFile, pageNum, box = { x: 0, y: 0, w: 1,
     function clipSheetRerecord() {
       closeClipActionSheet();
       if (clipSheetCtx.pieceId) togglePatchRecording(clipSheetCtx.pieceId);
-      else { switchStudioTab('transcript'); toggleStudioRecording(); }
+      else { switchStudioTab('recall'); INICET_FLOW?.rcStart?.(); }
     }
 
     async function deletePlaylistClipDirect(clipKey, pieceId, cue) {
@@ -6481,10 +6484,11 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
 
     let vaultScopeMode = 'subject'; // 'subject' | 'all'
     function setVaultScope(mode) {
-      vaultScopeMode = ['all','unclassified'].includes(mode) ? mode : 'subject';
+      vaultScopeMode = ['all','unclassified','unlinked'].includes(mode) ? mode : 'subject';
       document.getElementById('vf-scope-subj')?.classList.toggle('btn-cyan', vaultScopeMode === 'subject');
       document.getElementById('vf-scope-all')?.classList.toggle('btn-cyan', vaultScopeMode === 'all');
       document.getElementById('vf-scope-unclassified')?.classList.toggle('btn-cyan', vaultScopeMode === 'unclassified');
+      document.getElementById('vf-scope-unlinked')?.classList.toggle('btn-cyan', vaultScopeMode === 'unlinked');
       renderLocalImageVault();
     }
 
@@ -6552,6 +6556,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       const filtered = imageVaultIndex.filter(meta => {
         if (vaultScopeMode === 'subject' && meta.subject !== curSubj) return false;
         if (vaultScopeMode === 'unclassified' && meta.subject !== 'Unclassified') return false;
+        if (vaultScopeMode === 'unlinked' && findVaultImageLinks(meta.imageId).length > 0) return false;
         const classFilter = document.getElementById('vault-taxonomy-filter')?.value || '';
         const isClassified = !!meta.subject && meta.subject !== 'Unclassified' && !!meta.topic && meta.topic !== 'Unclassified' && !!meta.subtopic && meta.subtopic !== 'Unclassified';
         if (classFilter === 'classified' && !isClassified) return false;
@@ -6562,7 +6567,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
 
       if (head) head.textContent = vaultScopeMode === 'subject'
         ? `${curSubj}: ${filtered.length} / ${imageVaultIndex.length} total`
-        : (vaultScopeMode === 'unclassified' ? `Unclassified: ${filtered.length} saved` : `All 19 Subjects: ${filtered.length} saved`);
+        : (vaultScopeMode === 'unclassified' ? `Unclassified: ${filtered.length} saved` : vaultScopeMode === 'unlinked' ? `Unlinked: ${filtered.length} saved` : `All 19 Subjects: ${filtered.length} saved`);
       if (t1Sum) t1Sum.textContent = `🗂️ Image Vault: ${imageVaultIndex.length} saved (${imageVaultIndex.filter(x => x.subject === curSubj).length} in ${curSubj}) — live synced with puzzles.`;
       if (!grid) return;
 
@@ -12269,7 +12274,13 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         throw new Error('Unrecognized backup format.');
       }
       if (parsed.localStorage && typeof parsed.localStorage === 'object') {
-        Object.entries(parsed.localStorage).forEach(([k, v]) => { if (k.startsWith('inicet_') && typeof v === 'string') localStorage.setItem(k, v); });
+        Object.entries(parsed.localStorage).forEach(([k, v]) => { if (k.startsWith('inicet_') && typeof v === 'string') { try { localStorage.setItem(k, v); } catch {} } });
+      }
+      if (parsed.v11KB && root.INICET_STORAGE?.saveKB) {
+        await root.INICET_STORAGE.saveKB(parsed.v11KB);
+      }
+      if (Array.isArray(parsed.puzzles) && root.INICET_STORAGE?.savePuzzles) {
+        await root.INICET_STORAGE.savePuzzles(parsed.puzzles);
       }
       if (Array.isArray(parsed.imageBlobs) && parsed.imageBlobs.length && typeof saveImageBlob === 'function') {
         for (const im of parsed.imageBlobs) {
@@ -12500,11 +12511,15 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 <script src="./src/storage.js"></script>
 <script src="./src/reader.js"></script>
 <script src="./src/fsrs-planner.js"></script>
+<script src="./src/pipeline-pig.js"></script>
 <script id="inicet-may2027-boot">
 (function(root){
   'use strict';
   root.INICET_READER_GET_KB = () => { try { return typeof v11KB !== 'undefined' ? v11KB : (root.v11KB || null); } catch { return null; } };
   root.INICET_READER_GET_PUZZLES = () => { try { return typeof puzzles !== 'undefined' && Array.isArray(puzzles) ? puzzles : (Array.isArray(root.puzzles) ? root.puzzles : []); } catch { return []; } };
+  root.INICET_READER_GET_VAULT = () => { try { return typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex) ? imageVaultIndex : []; } catch { return []; } };
+  root.INICET_READER_LOAD_IMG = (key) => { try { return typeof loadImageBlob === 'function' ? loadImageBlob(key) : Promise.resolve(null); } catch { return Promise.resolve(null); } };
+  root.INICET_PIG_LOAD_AUDIO = (key) => { try { return typeof loadBlob === 'function' ? loadBlob(key) : Promise.resolve(null); } catch { return Promise.resolve(null); } };
   root.INICET_FLOW_PERSIST = () => { try { if (typeof persistPuzzles === 'function') persistPuzzles(); } catch {} };
 
   function bootMay2027() {

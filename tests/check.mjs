@@ -62,7 +62,7 @@ execFileSync(process.execPath, ['--check', path.join(root, 'data', 'v184-causal-
 // 2. Validate PWA assets, vendored pdf.js, and src/*.js modules
 JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 execFileSync(process.execPath, ['--check', path.join(root, 'sw.js')], { stdio: 'inherit' });
-for (const rel of ['vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'src/storage.js', 'src/reader.js', 'src/fsrs-planner.js']) {
+for (const rel of ['vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'src/storage.js', 'src/reader.js', 'src/fsrs-planner.js', 'src/pipeline-pig.js']) {
   const full = path.join(root, rel);
   if (!fs.existsSync(full)) {
     console.error(`FAIL: missing required file ${rel}`);
@@ -103,6 +103,21 @@ if (r90 !== 0.88 || r60 !== 0.92 || r30 !== 0.95) {
   failures++;
 } else {
   console.log('PASS: Exam retention ramp unit test passed (0.88 -> 0.92 -> 0.95)');
+}
+
+
+// Smart Pig pipeline integrity unit check
+const pigSandbox = { window: {}, localStorage: { length: 0, key: () => null, getItem: () => null }, INICET_V1650: { fsrs: { applyReview: () => {} } }, Date, Math, Array, Object, Map, Set, Number, String, JSON };
+pigSandbox.window = pigSandbox;
+vm.runInNewContext(fs.readFileSync(path.join(root, 'src/pipeline-pig.js'), 'utf8'), pigSandbox);
+const kp = pigSandbox.INICET_PIG.checkKnowledgePipeline({ sources: [{ sourceId: 'S1', pageCoverageComplete: true }], facts: [{ id: 'F1' }], reviewQueue: [] }, []);
+const fp = pigSandbox.INICET_PIG.checkFsrsPipeline([{ fsrs: { stability: 2.3, difficulty: 4.5, due: '2027-01-01T00:00:00.000Z' }, pieces: [] }]);
+const fpBad = pigSandbox.INICET_PIG.checkFsrsPipeline([{ fsrs: { stability: -1, difficulty: 99, due: 'bad' }, pieces: [] }]);
+if (kp.status !== 'PASS' || fp.status !== 'PASS' || fpBad.status !== 'FAIL') {
+  console.error('FAIL: Smart Pig unit checks failed', { kp, fp, fpBad });
+  failures++;
+} else {
+  console.log('PASS: Smart Pig pipeline integrity unit tests passed');
 }
 
 // 4. Validate both index.html and debug.html
