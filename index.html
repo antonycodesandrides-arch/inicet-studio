@@ -804,8 +804,8 @@
     button[onclick="attemptGuardedDeckReset()"] {
       display: none !important;
     }
-    /* Collapse conductor strip by default to reclaim ~85px height on iPad */
-    body:not(.show-focus-bar) .conductor-strip {
+    /* Session Timer & 40/35/25 meter visible by default; toggleable via ⏱ Hide Meter */
+    body.hide-focus-bar .conductor-strip {
       display: none !important;
     }
     /* Unified 1. Import sub-tab switcher */
@@ -1032,7 +1032,7 @@
           <span id="metric-recall" class="pill-mini pill-empty">Untested</span>
           <span id="metric-bucket" class="pill-mini pill-patch">session::1_morning</span>
                     <button type="button" id="btn-pin-lmr" class="btn" style="min-height:34px;padding:0 9px;font-size:10.5px;" onclick="togglePinCurrentLMR()">📌 LMR</button>
-          <button type="button" id="btn-toggle-focus-bar" class="btn" style="min-height:34px;padding:0 9px;font-size:10.5px;" onclick="INICET_FLOW.toggleFocusBar()">⏱ Focus Bar</button>
+          <button type="button" id="btn-toggle-focus-bar" class="btn" style="min-height:34px;padding:0 9px;font-size:10.5px;" onclick="INICET_FLOW.toggleFocusBar()">⏱ Hide Meter</button>
           <button type="button" id="btn-edit-active-subtopic" class="btn btn-soft-cyan" style="min-height:34px;padding:0 9px;font-size:10.5px;" onclick="openEditSubtopicModal()">✎ Edit</button>
 			
         </div>
@@ -1044,11 +1044,11 @@
           <button type="button" id="btn-break-10" class="btn break-pill" onclick="startSessionBreak(10)">☕ 10m Break</button>
           <button type="button" id="btn-session-setup" class="btn" onclick="openSessionBudgetModal()">🗓️ Session Plan</button>
           <span id="session-budget-pill" class="session-budget-pill">Morning: 0/180m · Rem Day: 600m</span>
-          <span id="conductor-active-pill" class="pill-mini pill-patch">Lane: Recall (40%)</span>
+          <span id="conductor-active-pill" class="pill-mini pill-patch">Lane: Patch (40%)</span>
         </div>
         <div class="eod-bar-wrap">
           <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:var(--text-muted);">
-            <span id="eod-bar-label">40% Recall · 35% Patch · 25% Sim</span>
+            <span id="eod-bar-label">40% Patch · 35% Recall · 25% FSRS</span>
             <span id="eod-band-status" style="color:#6ee7b7;">±3% Band</span>
           </div>
           <div class="eod-bar">
@@ -2147,8 +2147,12 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
         </select>
       </div>
       <div>
+        <label style="font-size:11px;font-weight:800;">Total Hours / Day</label>
+        <input id="sb-daily-hours" class="form-control" style="margin-top:4px;" type="number" min="1" max="18" step="0.5" value="10" oninput="INICET_FLOW?.previewSessionCaps?.()" />
+      </div>
+      <div>
         <label style="font-size:11px;font-weight:800;">This Session Hours</label>
-        <input id="sb-hours" class="form-control" style="margin-top:4px;" type="number" min="0.5" max="16" step="0.5" value="3" />
+        <input id="sb-hours" class="form-control" style="margin-top:4px;" type="number" min="0.5" max="16" step="0.5" value="3" oninput="INICET_FLOW?.previewSessionCaps?.()" />
       </div>
     </div>
     <div id="sb-caps-preview" class="audit-banner"></div>
@@ -4998,7 +5002,7 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
 
     function mapTabToConductorLane(tab) {
       if (tab === 'puzzle') return 'patch';
-      if (tab === 'revision' && conductorLog.activeLane === 'sim') return 'sim';
+      if (tab === 'revision') return 'sim';
       return 'recall';
     }
 
@@ -5021,12 +5025,12 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
     function computeConductorSplit() {
       const tot = conductorLog.recallMs + conductorLog.patchMs + conductorLog.simMs;
       if (tot < 60000) {
-        return { recallPct: 40, patchPct: 35, simPct: 25, inBand: true, totalMin: 0, coldStart: true };
+        return { recallPct: 35, patchPct: 40, simPct: 25, inBand: true, totalMin: 0, coldStart: true };
       }
       const recallPct = Math.round((conductorLog.recallMs / tot) * 100);
       const patchPct = Math.round((conductorLog.patchMs / tot) * 100);
       const simPct = Math.max(0, 100 - recallPct - patchPct);
-      const inBand = Math.abs(recallPct - 40) <= 3 && Math.abs(patchPct - 35) <= 3 && Math.abs(simPct - 25) <= 3;
+      const inBand = Math.abs(patchPct - 40) <= 3 && Math.abs(recallPct - 35) <= 3 && Math.abs(simPct - 25) <= 3;
       return { recallPct, patchPct, simPct, inBand, totalMin: Math.round(tot / 60000), coldStart: false };
     }
       function renderConductorBar() {
@@ -5038,7 +5042,7 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
       if (sP) sP.style.width = `${sp.patchPct}%`;
       if (sS) sS.style.width = `${sp.simPct}%`;
       const lbl = document.getElementById('eod-bar-label');
-      if (lbl) lbl.textContent = `${sp.recallPct}% Recall · ${sp.patchPct}% Patch · ${sp.simPct}% Sim (${sp.totalMin}m)`;
+      if (lbl) lbl.textContent = `${sp.patchPct}% Patch · ${sp.recallPct}% Recall · ${sp.simPct}% FSRS (${sp.totalMin}m)`;
       const band = document.getElementById('eod-band-status');
       if (band) {
         band.textContent = sp.inBand ? '✓ Inside ±3% Band' : '⚡ Rebalancing';
@@ -5199,10 +5203,11 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
       document.getElementById('sb-hours').value = String(((sessionPlan.allocationsMin[win] || 180) / 60).toFixed(1));
       const goalHrs = Number(goalCfg.hoursPerDay || 10);
       document.getElementById('sb-daily-goal-label').textContent = `${goalHrs.toFixed(1)} hrs`;
+      const dInp = document.getElementById('sb-daily-hours'); if (dInp) dInp.value = String(goalHrs.toFixed(1));
       const effMin = getEffectiveSessionBudgetMin(win);
       document.getElementById('sb-caps-preview').innerHTML =
         `Effective ${SESSION_LABELS[win]} Budget (incl. rollover): <strong>${effMin}m</strong> → ` +
-        `Recall 40%: <strong>${Math.round(effMin * 0.4)}m</strong> · Patch 35%: <strong>${Math.round(effMin * 0.35)}m</strong> · Sim 25%: <strong>${Math.round(effMin * 0.25)}m</strong>`;
+        `Patch 40%: <strong>${Math.round(effMin * 0.4)}m</strong> · Recall 35%: <strong>${Math.round(effMin * 0.35)}m</strong> · FSRS 25%: <strong>${Math.round(effMin * 0.25)}m</strong>`;
       document.getElementById('modal-backdrop').classList.add('open');
       document.getElementById('session-budget-modal').classList.add('open');
     }
@@ -5211,6 +5216,8 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
       const win = document.getElementById('sb-window').value;
       const mode = document.getElementById('sb-mode').value;
       const hrs = Math.max(0.5, Math.min(16, parseFloat(document.getElementById('sb-hours').value) || 3));
+      const dailyInp = document.getElementById('sb-daily-hours');
+      if (dailyInp) { const dh = Math.max(1, Math.min(18, parseFloat(dailyInp.value) || 10)); goalCfg.hoursPerDay = dh; if (typeof saveGoalCfg === 'function') saveGoalCfg(); }
       sessionPlan.activeWindow = win;
       sessionPlan.allocationsMin[win] = Math.round(hrs * 60);
       sessionPlan.overrides = { recall: false, patch: false, sim: false };
@@ -11559,9 +11566,9 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     if (mode === 'pdf') setTimeout(() => $('ks-pdf-images-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
   function toggleFocusBar() {
-    const on = root.document.body.classList.toggle('show-focus-bar');
+    const hidden = root.document.body.classList.toggle('hide-focus-bar');
     const b = $('btn-toggle-focus-bar');
-    if (b) b.textContent = on ? '⏱ Hide Focus Bar' : '⏱ Focus Bar';
+    if (b) b.textContent = hidden ? '⏱ Show Meter' : '⏱ Hide Meter';
   }
   function toggleIbqCaptions() {
     const on = root.document.body.classList.toggle('hide-ibq-captions');
@@ -12420,6 +12427,18 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     if (sel) sel.value = status;
   }
 
+  function previewSessionCaps() {
+    const hrs = Math.max(0.5, Math.min(16, parseFloat($('sb-hours')?.value) || 3));
+    const dh = Math.max(1, Math.min(18, parseFloat($('sb-daily-hours')?.value) || 10));
+    const min = Math.round(hrs * 60);
+    const lbl = $('sb-daily-goal-label'); if (lbl) lbl.textContent = `${dh.toFixed(1)} hrs`;
+    const box = $('sb-caps-preview');
+    if (box) {
+      box.innerHTML = `Daily Goal: <strong>${dh.toFixed(1)} hrs</strong> · This Session: <strong>${min}m</strong> → ` +
+        `Patch 40%: <strong>${Math.round(min * 0.4)}m</strong> · Recall 35%: <strong>${Math.round(min * 0.35)}m</strong> · FSRS 25%: <strong>${Math.round(min * 0.25)}m</strong>`;
+    }
+  }
+
   root.INICET_FLOW = Object.freeze({
     prev: () => goToStep(currentStepIndex() - 1),
     next: () => goToStep(currentStepIndex() + 1),
@@ -12456,6 +12475,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     rcClear,
     setPieceGrade,
     syncRecallGate,
+    previewSessionCaps,
     updateFlowBar
   });
 
