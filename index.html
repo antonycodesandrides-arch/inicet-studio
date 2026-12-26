@@ -1129,6 +1129,7 @@
             <button type="button" class="btn btn-soft-cyan" onclick="v11ValidateImport()">🔎 Validate &amp; Preview</button>
             <button type="button" class="btn btn-emerald" id="v11-merge-btn" onclick="v11CommitImport()" disabled>🔗 Merge into Knowledge Base</button>
           </div>
+          <div id="v11-merge-diagnostic" class="card-sub" style="margin-top:8px;padding:7px 10px;border:1px solid rgba(148,163,184,0.28);border-radius:8px;display:block;">Protected L3 import ready — Validate &amp; Preview a JSON file to enable Merge.</div>
           <label style="display:block;margin-top:12px;">Structured extraction JSON<textarea id="v11-import-json" class="form-control" rows="12" placeholder='Paste the structured JSON returned by your extraction prompt. Expected top-level fields: schemaVersion, subject, source, pageLedger, knowledgeUnits, facts, classifications, traps, bridges, images, puzzles.'></textarea></label>
           <div id="v164-batch-stage" class="v11-row" style="display:none;margin-top:10px;border:1px solid var(--c-cyan-border);border-radius:10px;padding:10px;"></div>
           <div class="card-sub">The app accepts the same data contract regardless of which AI generated it. Keep each PDF extraction as a separate source batch.</div><div class="card-sub" style="margin-top:8px;padding:10px;border:1px solid var(--c-amber-border);border-radius:10px;"><b>V16.4.1 coverage gate:</b> Merge is enabled only when every physical page is represented exactly once, has a valid pageId, and is PROCESSED_COMPLETE or NO_MEDICALLY_RELEVANT_CONTENT. Partial, unreadable or failed pages remain quarantined in preview and cannot enter the canonical Knowledge Base.</div>
@@ -5675,10 +5676,9 @@ function pdfImgToCanvas(pdfImg) {
   return null;
 }
 
-async function extractRasterImagesFromPdfFile(pdfFile, { minDim = 80, maxPages = 25 } = {}) {
-  if (!window.pdfjsLib || !pdfFile) return [];
-  const bytes = new Uint8Array(await pdfFile.arrayBuffer());
-  const pdf = await pdfjsLib.getDocument({ data: bytes, isOffscreenCanvasSupported: false }).promise;
+async function extractRasterImagesFromPdfFile(pdfFile, { minDim = 80, maxPages = 25, pdfDoc = null } = {}) {
+  if (!window.pdfjsLib || (!pdfFile && !pdfDoc)) return [];
+  const pdf = pdfDoc || await pdfjsLib.getDocument({ data: new Uint8Array(await pdfFile.arrayBuffer()), isOffscreenCanvasSupported: false }).promise;
   const seenIds = new Set();
   const out = [];
 
@@ -6344,7 +6344,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
         const pdfBytes = new Uint8Array(await sourceFile.arrayBuffer());
         const pdfDoc = await window.pdfjsLib.getDocument({ data: pdfBytes, isOffscreenCanvasSupported: false }).promise;
         const manifest = await readTagManifest(pdfDoc, sourceFile.name);
-        const rasters = await extractRasterImagesFromPdfFile(sourceFile, { minDim: 80, maxPages: pdfDoc.numPages });
+        const rasters = await extractRasterImagesFromPdfFile(sourceFile, { minDim: 80, maxPages: pdfDoc.numPages, pdfDoc });
         if (!rasters.length) {
           showToast('No embedded raster images found — use ✂️ Crop Page for vector diagrams.');
           const card=document.getElementById('pdf-image-staging-card'); if(card)card.style.display='flex';
@@ -6651,9 +6651,30 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
     async function computePdfSourceIdentity(file) {
       if (!file || typeof file.arrayBuffer !== 'function') throw new Error('PDF_SOURCE_FILE_REQUIRED');
       if (!window.crypto?.subtle?.digest) throw new Error('SHA256_UNAVAILABLE_SECURE_CONTEXT_REQUIRED');
-      const digest = await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      const LARGE_THRESHOLD = 64 * 1024 * 1024;
+      let digest;
+      let hashAlgorithm = 'SHA-256';
+      if (typeof file.slice === 'function' && Number(file.size) > LARGE_THRESHOLD) {
+        // Bounded-memory fingerprint for huge (>64 MB) PDFs: exact byte size + 16 evenly spaced 2 MB slices (max ~32 MB RAM).
+        const sliceCount = 16;
+        const sliceBytes = 2 * 1024 * 1024;
+        const maxOffset = Math.max(0, file.size - sliceBytes);
+        const parts = [new TextEncoder().encode(`SIZE:${file.size}|NAME:${file.name || ''}|`)];
+        for (let i = 0; i < sliceCount; i++) {
+          const offset = sliceCount === 1 ? 0 : Math.floor((maxOffset * i) / (sliceCount - 1));
+          parts.push(new Uint8Array(await file.slice(offset, offset + sliceBytes).arrayBuffer()));
+        }
+        const totalLen = parts.reduce((sum, p) => sum + p.byteLength, 0);
+        const combined = new Uint8Array(totalLen);
+        let pos = 0;
+        for (const p of parts) { combined.set(p, pos); pos += p.byteLength; }
+        digest = await window.crypto.subtle.digest('SHA-256', combined);
+        hashAlgorithm = 'SHA-256-SAMPLED-32MB';
+      } else {
+        digest = await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      }
       const sourceHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-      return { sourceHash, sourceId: 'src_' + sourceHash.slice(0, 24), hashAlgorithm: 'SHA-256' };
+      return { sourceHash, sourceId: 'src_' + sourceHash.slice(0, 24), hashAlgorithm };
     }
     function makeImageOccurrenceId(sourceHash, pageNum, pageImageIndex) {
       if (!/^[a-f0-9]{64}$/i.test(String(sourceHash || ''))) throw new Error('SOURCE_HASH_REQUIRED_FOR_OCCURRENCE');
@@ -7320,7 +7341,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
         const manifest = await readTagManifest(pdfDoc, file.name);
         const { entries, hasManifestIndexPage } = manifest;
         const pageLimit = hasManifestIndexPage ? Math.max(1, pdfDoc.numPages - 1) : pdfDoc.numPages;
-        const rasterLookup = await extractRasterImagesFromPdfFile(file, { minDim: 80, maxPages: pdfDoc.numPages });
+        const rasterLookup = await extractRasterImagesFromPdfFile(file, { minDim: 80, maxPages: pdfDoc.numPages, pdfDoc });
         const nextMap = { ...imagesById };
 
         if (entries.length > 0) {
@@ -8835,15 +8856,82 @@ OUTPUTS
       return `<details class="v11-row" style="border:1px solid var(--border-strong);border-radius:12px;padding:10px;margin-top:8px"><summary style="cursor:pointer;font-weight:800">${escapeHTML(cls)} · ${escapeHTML(c.id)} — Inspect statements</summary><div style="margin-top:10px"><div class="card-sub">Source: ${escapeHTML(source)} · Conflict type: ${escapeHTML(e.type||'unspecified')}</div>${statements}<div class="v11-row" style="margin-top:8px"><b>Conflict description</b><div style="white-space:normal;margin-top:4px">${escapeHTML(e.description||'No description supplied.')}</div><div class="card-sub" style="margin-top:5px">Conflict page references: ${escapeHTML(pages)}</div></div><div class="v11-row" style="margin-top:8px"><b>Suggested classification</b><div style="margin-top:4px">${escapeHTML(cls)}</div><div class="card-sub">Suggested from imported metadata and linked facts; verify against the source pages before resolving.</div></div><div class="v11-row" style="margin-top:8px"><b>Recorded source resolution</b><div style="margin-top:4px;white-space:normal">${escapeHTML(e.resolution||'No resolution supplied.')}</div></div></div></details>`;
     }
     function v11PreviewMerge(d,report){const summary={inserted:0,exactDuplicates:0,semanticCandidates:0,complementary:0,conflicts:0,updated:0,relationships:0};const candidates=[];const sourceId=report.sourceId;
-      for(const [key,type] of [['knowledgeUnits','knowledgeUnit'],['facts','fact'],['classifications','classification'],['traps','trap'],['bridges','bridge'],['images','image'],['puzzles','puzzle'],['relationships','relationship'],['sourceOccurrences','sourceOccurrence'],['imageOccurrences','imageOccurrence'],['conflicts','conflict']])for(const e of v11Arrays(d[key])){
-        const id=v11EntityId(e,type,sourceId),existing=v11KB[key].find(x=>x.id===id);if(existing){summary.exactDuplicates++;continue;}
+      const entityKeys=[['knowledgeUnits','knowledgeUnit'],['facts','fact'],['classifications','classification'],['traps','trap'],['bridges','bridge'],['images','image'],['puzzles','puzzle'],['relationships','relationship'],['sourceOccurrences','sourceOccurrence'],['imageOccurrences','imageOccurrence'],['conflicts','conflict']];
+      const existingIdMaps={};
+      for(const [k] of entityKeys){const m=new Map();for(const x of v11Arrays(v11KB[k]))if(x?.id!=null)m.set(x.id,x);existingIdMaps[k]=m;}
+      const kuTitleMap=new Map();
+      for(const x of v11Arrays(v11KB.knowledgeUnits)){const t=v11Norm(x.canonicalTitle||x.title||x.topic||'');if(t&&!kuTitleMap.has(t))kuTitleMap.set(t,x);}
+      const imgFpMap=new Map();
+      for(const x of v11Arrays(v11KB.images)){const fp=String(x.imageFingerprint||x.contentFingerprint||'').trim();if(fp&&!imgFpMap.has(fp))imgFpMap.set(fp,x);}
+      // Index existing facts by exact normalized text + inverted token buckets for fast semantic matching
+      const existingFacts=v11Arrays(v11KB.facts);
+      const exactFactMap=new Map();
+      const factTokenIndex=new Map();
+      const factNorms=new Array(existingFacts.length);
+      for(let i=0;i<existingFacts.length;i++){
+        const norm=v11Norm(v11Text(existingFacts[i]));
+        factNorms[i]=norm;
+        if(!norm)continue;
+        if(!exactFactMap.has(norm))exactFactMap.set(norm,existingFacts[i]);
+        const toks=v11Tokens(norm);
+        for(const tok of toks){
+          if(tok.length<3)continue;
+          let bucket=factTokenIndex.get(tok);
+          if(!bucket){bucket=[];factTokenIndex.set(tok,bucket);}
+          bucket.push(i);
+        }
+      }
+      const maxBucketSize=Math.max(25,Math.floor(existingFacts.length*0.18));
+      const findBestFactMatch=(incoming)=>{
+        const a=v11Norm(v11Text(incoming));
+        if(!a)return null;
+        const exact=exactFactMap.get(a);
+        if(exact)return {kind:'EXACT_DUPLICATE',score:1,old:exact};
+        const toks=v11Tokens(a);
+        const hits=new Map();
+        for(const tok of toks){
+          if(tok.length<3)continue;
+          const bucket=factTokenIndex.get(tok);
+          if(!bucket||bucket.length>maxBucketSize)continue;
+          for(let j=0;j<bucket.length;j++){const idx=bucket[j];hits.set(idx,(hits.get(idx)||0)+1);}
+        }
+        let match=null;
+        for(const [idx,shared] of hits.entries()){
+          if(shared<2&&toks.size>3)continue;
+          const old=existingFacts[idx];
+          const m=v11CanonicalFactMatch(incoming,old);
+          if(m&&(!match||m.score>match.score))match={...m,old};
+        }
+        return match;
+      };
+      for(const [key,type] of entityKeys)for(const e of v11Arrays(d[key])){
+        const id=v11EntityId(e,type,sourceId),existing=existingIdMaps[key].get(id);
+        if(existing){
+          summary.exactDuplicates++;
+          if(type==='fact'){
+            const exact=exactFactMap.get(v11Norm(v11Text(e)));
+            if(exact)candidates.push({type:'fact',key:'facts',id,incoming:e,existingId:exact.id,classification:'EXACT_DUPLICATE_PROVENANCE',action:'provenance'});
+          }
+          continue;
+        }
         if(type==='conflict'||(type==='classification'&&String(e.classification||e.type||'').toUpperCase().includes('CONFLICT'))){const linked=v11Arrays(e.entityIds).map(fid=>v11Arrays(d.facts).find(f=>String(f.id)===String(fid))).filter(Boolean);const classification=v11InferConflictClass(e,linked);candidates.push({type,key,id,incoming:e,classification,action:'review'});summary.conflicts++;continue;}
-        if(type==='fact'){let match=null;for(const old of v11KB.facts){const m=v11CanonicalFactMatch(e,old);if(m&&(!match||m.score>match.score))match={...m,old};}if(match){if(match.kind==='EXACT_DUPLICATE')summary.exactDuplicates++;else{summary.semanticCandidates++;candidates.push({type,key,id,incoming:e,existingId:match.old.id,classification:match.kind,score:match.score,action:'review'});}continue;}}
-        if(type==='knowledgeUnit'){const t=v11Norm(e.canonicalTitle||e.title||e.topic||'');const old=v11KB.knowledgeUnits.find(x=>t&&v11Norm(x.canonicalTitle||x.title||x.topic||'')===t);if(old){candidates.push({type,key,id,incoming:e,existingId:old.id,classification:'SAME_TITLE_CANDIDATE',action:'review'});summary.semanticCandidates++;continue;}}
-        if(type==='image'){const fp=String(e.imageFingerprint||e.contentFingerprint||'').trim();const old=fp&&v11KB.images.find(x=>String(x.imageFingerprint||x.contentFingerprint||'').trim()===fp);if(old){candidates.push({type,key,id,incoming:e,existingId:old.id,classification:'DUPLICATE_IMAGE_FINGERPRINT',action:'review'});summary.semanticCandidates++;continue;}}
+        if(type==='fact'){
+          const match=findBestFactMatch(e);
+          if(match){
+            if(match.kind==='EXACT_DUPLICATE'){
+              summary.exactDuplicates++;
+              candidates.push({type:'fact',key:'facts',id,incoming:e,existingId:match.old.id,classification:'EXACT_DUPLICATE_PROVENANCE',action:'provenance'});
+            }else{
+              summary.semanticCandidates++;
+              candidates.push({type,key,id,incoming:e,existingId:match.old.id,classification:match.kind,score:match.score,action:'review'});
+            }
+            continue;
+          }
+        }
+        if(type==='knowledgeUnit'){const t=v11Norm(e.canonicalTitle||e.title||e.topic||'');const old=t&&kuTitleMap.get(t);if(old){candidates.push({type,key,id,incoming:e,existingId:old.id,classification:'SAME_TITLE_CANDIDATE',action:'review'});summary.semanticCandidates++;continue;}}
+        if(type==='image'){const fp=String(e.imageFingerprint||e.contentFingerprint||'').trim();const old=fp&&imgFpMap.get(fp);if(old){candidates.push({type,key,id,incoming:e,existingId:old.id,classification:'DUPLICATE_IMAGE_FINGERPRINT',action:'review'});summary.semanticCandidates++;continue;}}
         summary.inserted++;candidates.push({type,key,id,incoming:e,classification:'NEW',action:'insert'});
       }
-      for(const incoming of v11Arrays(d.facts)){for(const old of v11KB.facts){const m=v11CanonicalFactMatch(incoming,old);if(m?.kind==='EXACT_DUPLICATE'){candidates.push({type:'fact',key:'facts',id:v11EntityId(incoming,'fact',sourceId),incoming,existingId:old.id,classification:'EXACT_DUPLICATE_PROVENANCE',action:'provenance'});break;}}}
       return {summary,candidates};}
     function v11ValidateImport(){let d;try{d=JSON.parse(document.getElementById('v11-import-json').value);}catch(e){v11ShowReport({errors:['Invalid JSON: '+e.message],warnings:[],counts:{}});v11Pending=null;document.getElementById('v11-merge-btn').disabled=true;return;}
       const report=v11ValidateEnvelope(d);
