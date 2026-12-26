@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 
 const root = process.cwd();
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -33,13 +34,22 @@ const imgContractStart = findLine(/function validatePrompt1ImagePipelineContract
 const imgContractEnd = findLine(/window\.INICET_P1_IMAGE_PIPELINE_CONTRACT\s*=/);
 const v11HelpersStart = findLine(/function v11Norm\(/);
 const v11HelpersEnd = findLine(/function v11ValidateImport\(/ ) - 1;
+const v11CommitStart = findLine(/async function v11CommitImportCore\(/);
+const v11CommitEnd = findLine(/async function v11CommitImportUnprotected\(/) - 1;
+const v11ResolveStart = findLine(/function v11AttachReviewProvenance\(/);
+const v11ResolveEnd = findLine(/let v164StagedSources=/) - 1;
 
 // Minimal browser-like sandbox for production pure functions
 const memLS = new Map();
+const mockEls = new Map();
+const getMockEl = (id) => {
+  if (!mockEls.has(id)) mockEls.set(id, { id, value: '', textContent: '', innerHTML: '', disabled: false, style: {} });
+  return mockEls.get(id);
+};
 const sandbox = {
   window: null,
   document: {
-    getElementById: (id) => (['recall-blind-gate','recall-revealed-section','rc-btn-start','rc-btn-pause','rc-btn-complete','rc-btn-clear'].includes(id) ? { id } : null),
+    getElementById: (id) => (['recall-blind-gate','recall-revealed-section','rc-btn-start','rc-btn-pause','rc-btn-complete','rc-btn-clear','v11-subject','v11-collection','v11-source-name','v11-merge-btn','v11-merge-diagnostic','v11-validation-summary','v11-validation-details'].includes(id) ? getMockEl(id) : null),
     querySelectorAll: () => [],
     querySelector: () => null
   },
@@ -51,13 +61,23 @@ const sandbox = {
     removeItem: (k) => memLS.delete(k)
   },
   navigator: {},
+  crypto: webcrypto,
   console,
+  TextEncoder, DataView, Uint8Array, Uint32Array,
   Date, Math, Array, Object, Map, Set, Number, String, JSON, RegExp, Error, TypeError, RangeError, Promise,
   escapeHTML: (s) => String(s ?? ''),
+  showToast: () => {},
+  prompt: () => 'audit-reason',
+  v11EnsureStorageWritable: () => true,
+  v11SaveStore: () => {},
+  v11RenderKB: () => {},
+  v11ShowReport: () => {},
+  v11Pending: null,
+  v21612ImportGateOpen: false,
   v11KB: {
     sources: [], knowledgeUnits: [], facts: [], classifications: [], traps: [],
     bridges: [], images: [], puzzles: [], relationships: [], sourceOccurrences: [],
-    imageOccurrences: [], conflicts: [], reviewQueue: []
+    imageOccurrences: [], conflicts: [], reviewQueue: [], mergeAudits: [], rollbackCheckpoints: []
   }
 };
 sandbox.window = sandbox;
@@ -67,6 +87,8 @@ sandbox.globalThis = sandbox;
 vm.runInNewContext(sliceLines(fsrsStart, fsrsEnd), sandbox, { filename: 'index.html:fsrs' });
 vm.runInNewContext(sliceLines(imgContractStart, imgContractEnd), sandbox, { filename: 'index.html:img-contract' });
 vm.runInNewContext(sliceLines(v11HelpersStart, v11HelpersEnd), sandbox, { filename: 'index.html:v11-core' });
+vm.runInNewContext(sliceLines(v11CommitStart, v11CommitEnd), sandbox, { filename: 'index.html:v11-commit' });
+vm.runInNewContext(sliceLines(v11ResolveStart, v11ResolveEnd), sandbox, { filename: 'index.html:v11-resolve' });
 for (const mod of ['src/storage.js', 'src/reader.js', 'src/fsrs-planner.js', 'src/pipeline-pig.js']) {
   vm.runInNewContext(fs.readFileSync(path.join(root, mod), 'utf8'), sandbox, { filename: mod });
 }
@@ -271,6 +293,107 @@ const makeValidSource = (sourceId = 'SRC-SAH-01', sourceName = 'Neurology Ch1.pd
   sandbox.INICET_READER_GET_VAULT = () => [];
   const fixed = await sandbox.INICET_PIG.runAll();
   check(P, 'Arrow 3 (Conflict)', 'After resolving faults, Smart Pig returns to 0 FAIL', fixed.failed === 0, `pass=${fixed.passed}, warn=${fixed.warned}, fail=${fixed.failed}`);
+}
+
+// =====================================================================
+// PHASE 2 REGRESSION: Occurrence Remap, Clinical Dup Guard, Within-File & CONFIRM_CONFLICT
+// =====================================================================
+{
+  const P = 'P7: Phase 2 Reconciliation';
+  const resetKB = () => {
+    sandbox.v11KB = {
+      sources: [], knowledgeUnits: [], facts: [], classifications: [], traps: [],
+      bridges: [], images: [], puzzles: [], relationships: [], sourceOccurrences: [],
+      imageOccurrences: [], conflicts: [], reviewQueue: [], mergeAudits: [], rollbackCheckpoints: []
+    };
+  };
+  const commit = async (env) => {
+    const rep = sandbox.v11ValidateEnvelope(env);
+    const prev = sandbox.v11PreviewMerge(env, rep);
+    sandbox.v11Pending = { data: env, report: rep, preview: prev };
+    sandbox.v21612ImportGateOpen = true;
+    await sandbox.v11CommitImportCore();
+    sandbox.v21612ImportGateOpen = false;
+    return { rep, prev };
+  };
+
+  // 1. Overlapping 2nd PDF WITH sourceOccurrences referencing both exact dup & review-held fact
+  resetKB();
+  const p1 = makeValidSource('SRC-1', 'First.pdf', 'F-1', 'Furosemide inhibits Na-K-2Cl cotransporter in thick ascending limb.');
+  p1.sourceOccurrences = [{ id: 'OCC-1', sourceId: 'SRC-1', entityId: 'F-1', pageId: 'page_1' }];
+  await commit(p1);
+
+  const p2 = makeValidSource('SRC-2', 'Second.pdf', 'F-2-EXACT', 'Furosemide inhibits Na-K-2Cl cotransporter in thick ascending limb.');
+  p2.knowledgeUnits = [{ id: 'KU-2', title: 'Loop Diuretics', sourcePageIds: ['page_1'] }];
+  p2.facts[0].knowledgeUnitId = 'KU-2';
+  p2.facts.push({ id: 'F-2-CONFLICT', knowledgeUnitId: 'KU-2', statement: 'Furosemide does not inhibit Na-K-2Cl cotransporter in thick ascending limb.', sourcePageIds: ['page_1'] });
+  p2.facts.push({ id: 'F-2-NEW', knowledgeUnitId: 'KU-2', statement: 'Metformin suppresses hepatic gluconeogenesis via AMPK activation.', sourcePageIds: ['page_2'] });
+  p2.sourceOccurrences = [
+    { id: 'OCC-2-EXACT', sourceId: 'SRC-2', entityId: 'F-2-EXACT', pageId: 'page_1' },
+    { id: 'OCC-2-REV', sourceId: 'SRC-2', entityId: 'F-2-CONFLICT', pageId: 'page_1' }
+  ];
+  await commit(p2);
+  const auditErrs = sandbox.v11AuditOccurrenceIntegrity(sandbox.v11KB);
+  const remappedOcc = sandbox.v11KB.sourceOccurrences.find((o) => o.id === 'OCC-2-EXACT');
+  const revItem = sandbox.v11KB.reviewQueue.find((r) => r.id === 'F-2-CONFLICT');
+  check(
+    P,
+    'Arrow 1 (Overlap+Occ)',
+    'Overlapping 2nd PDF with sourceOccurrences commits cleanly (no rollback, exact remapped, review parked)',
+    sandbox.v11KB.sources.length === 2 &&
+      sandbox.v11KB.facts.some((f) => f.id === 'F-2-NEW') &&
+      remappedOcc?.entityId === 'F-1' &&
+      revItem?.pendingOccurrences?.length === 1 &&
+      auditErrs.length === 0,
+    `sources=${sandbox.v11KB.sources.length}, remapped=${remappedOcc?.entityId}, pendingOcc=${revItem?.pendingOccurrences?.length || 0}, auditErrs=${auditErrs.length}`
+  );
+
+  // 2. CONFIRM_CONFLICT keeps BOTH statements with conflictStatus: GENUINE_CONTRADICTION
+  sandbox.v11ResolveReview(revItem.reviewId, 'CONFIRM_CONFLICT');
+  const preservedConflict = sandbox.v11KB.facts.find((f) => f.id === 'F-2-CONFLICT');
+  const postAudit = sandbox.v11AuditOccurrenceIntegrity(sandbox.v11KB);
+  check(
+    P,
+    'Arrow 3 (ConfirmConflict)',
+    'CONFIRM_CONFLICT preserves both conflicting statements with GENUINE_CONTRADICTION and migrates pendingOccurrences',
+    sandbox.v11KB.facts.some((f) => f.id === 'F-1') &&
+      preservedConflict?.conflictStatus === 'GENUINE_CONTRADICTION' &&
+      sandbox.v11KB.sourceOccurrences.some((o) => o.id === 'OCC-2-REV' && o.entityId === 'F-2-CONFLICT') &&
+      postAudit.length === 0,
+    `hasF1=${sandbox.v11KB.facts.some((f) => f.id === 'F-1')}, status=${preservedConflict?.conflictStatus}, auditErrs=${postAudit.length}`
+  );
+
+  // 3. KB clinical duplicate matcher guards dangerous pairs
+  const kbPairs = [
+    ['BP > 180', 'BP < 180'],
+    ['Potassium ↑', 'Potassium ↓'],
+    ['Brachial plexus injury involving C5–C6 roots causes palsy', 'Brachial plexus injury involving C8–T1 roots causes palsy'],
+    ['Give 5 mg orally initially then repeat 10 mg intravenously later', 'Give 5 mg orally initially then repeat 50 mg intravenously later'],
+    ['Fluid restriction is indicated in SIADH', 'Fluid restriction is not indicated in SIADH'],
+    ['Pneumothorax on left hemithorax', 'Pneumothorax on right hemithorax']
+  ];
+  const kbResults = kbPairs.map(([a, b]) => sandbox.v11CanonicalFactMatch({ statement: b }, { statement: a }));
+  const kbSafe = kbResults.every((m) => m && m.kind !== 'EXACT_DUPLICATE' && m.guarded === true && m.requiresHumanReview === true);
+  check(
+    P,
+    'Arrow 2 (ClinicalGuard)',
+    'KB matcher guards symbols, spine levels, 2nd dose, negation, and laterality (zero false EXACT_DUPLICATE)',
+    kbSafe,
+    kbResults.map((m) => m?.kind + (m?.guarded ? '*' : '')).join(', ')
+  );
+
+  // 4. Within-file duplicate facts (different IDs, identical text) caught in v11PreviewMerge
+  resetKB();
+  const single = makeValidSource('SRC-ONE', 'One.pdf', 'F-A', 'Aspirin irreversibly inhibits COX-1 and COX-2 enzymes.');
+  single.facts.push({ id: 'F-B', knowledgeUnitId: 'KU-01', statement: 'Aspirin irreversibly inhibits COX-1 and COX-2 enzymes.', sourcePageIds: ['page_2'] });
+  const rSingle = await commit(single);
+  check(
+    P,
+    'Arrow 2 (WithinFileDup)',
+    'Within-file duplicate facts (different IDs, same text) caught and deduplicated',
+    rSingle.prev.summary.exactDuplicates === 1 && sandbox.v11KB.facts.length === 1,
+    `exactDuplicates=${rSingle.prev.summary.exactDuplicates}, savedFacts=${sandbox.v11KB.facts.length}`
+  );
 }
 
 console.log(`\n=== SUMMARY: ${passed}/${total} passed, ${failed} failed ===`);

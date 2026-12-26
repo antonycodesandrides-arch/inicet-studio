@@ -8913,7 +8913,20 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       v11StorageHealth={state:'HEALTHY',raw:null,error:null,missingFields:[]};
       v11RenderKB();
     }
-    function v11Norm(s){return String(s??'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[^\p{L}\p{N}%+./ -]/gu,' ').replace(/\s+/g,' ').trim();}
+    function v11Norm(s){return String(s??'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/>=/g,'≥').replace(/<=/g,'≤').replace(/[^\p{L}\p{N}%+./><=≥≤↑↓→ -]/gu,' ').replace(/([><=≥≤↑↓→])/g,' $1 ').replace(/\s+/g,' ').replace(/^[.,;:!?/ -]+|[.,;:!?/ -]+$/g,'').trim();}
+    const V11_SYM_RE=/[><=≥≤↑↓→]/g;
+    const V11_SYM_TEST_RE=/[><=≥≤↑↓→]/;
+    const V11_STOP_WORDS=new Set(['the','and','for','with','from','that','this','are','was','were','have','has','had','but','into','over','under','when','what','which','while','where','then','than','also','most','more','less','very','can','may','its','their','been','being','used','cause','causes','common']);
+    const V11_NEG_RE=/\b(?:no|not|without|never|absent|except|contraindicated|negative|positive|only)\b/g;
+    const V11_NUM_RE=/\b\d+(?:\.\d+)?(?:\s*(?:%|mg|mcg|g|kg|ml|mm|cm|iu|units?|days?|hours?|hrs?|min))?\b/g;
+    const V11_CTX_RE=/\b(?:acute|chronic|left|right|anterior|posterior|superior|inferior|upper|lower|proximal|distal|adult|adults|pediatric|paediatric|neonate|neonates|neonatal|pregnant|pregnancy|first-line|second-line)\b/g;
+    const V11_SPINE_RE=/\b[ctls]\d{1,2}\b/g;
+    const V11_ROUTE_RE=/\b(?:iv|im|po|sc|pr|sl|io)\b/g;
+    const V11_ION_RE=/\b(?:na\+|k\+|ca2\+|mg2\+|cl-|hco3-)(?=\s|$|[.,;:!?/()])/g;
+    const V11_CLINICAL_SHORT_RE=/^(?:no|not|bp|na|na\+|k|k\+|ca|ca2\+|cl|cl-|mg|mg2\+|ml|kg|iu|mm|cm|vs|iv|im|po|sc|pr|sl|io|[ctls]\d{1,2})$/;
+    function v11BaseNorm(norm){return String(norm??'').replace(/[><=≥≤↑↓→]/g,' ').replace(/\s+/g,' ').replace(/^[.,;:!?/ -]+|[.,;:!?/ -]+$/g,'').trim();}
+    function v11ClinicalSig(norm){const s=String(norm??'');return {neg:(s.match(V11_NEG_RE)||[]).sort().join('|'),num:(s.match(V11_NUM_RE)||[]).sort().join('|'),sym:(s.match(V11_SYM_RE)||[]).sort().join('|'),ctx:(s.match(V11_CTX_RE)||[]).sort().join('|'),spine:(s.match(V11_SPINE_RE)||[]).sort().join('|'),route:(s.match(V11_ROUTE_RE)||[]).sort().join('|'),ion:(s.match(V11_ION_RE)||[]).sort().join('|')};}
+    function v11HasClinicalDiff(a,b){return a.neg!==b.neg||a.num!==b.num||a.sym!==b.sym||a.ctx!==b.ctx||a.spine!==b.spine||a.route!==b.route||a.ion!==b.ion;}
     function v11Hash(input){
       // V12: synchronous SHA-256 for deterministic IDs. Kept synchronous so legacy
       // callers and imported V11 records remain compatible; payload hashing still uses WebCrypto.
@@ -8937,7 +8950,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
     function v11AuditOccurrenceIntegrity(store=v11KB){const errors=[];const sourceRows=v11Arrays(store.sources);const sourceById=new Map(sourceRows.map(x=>[String(x?.sourceId||''),x]));const sourceIds=new Set(sourceById.keys());const ids=new Set();for(const f of v11Arrays(store.facts)){for(const ref of v11Arrays(f.sourceOccurrences)){if(typeof ref!=='string'||ref==='[object Object]')errors.push(`Fact ${f.id} has a non-string occurrence reference.`);else if(!v11Arrays(store.sourceOccurrences).some(o=>String(o?.id||'')===ref))errors.push(`Fact ${f.id} references missing occurrence ${ref}.`);}}for(const o of v11Arrays(store.sourceOccurrences)){if(!o?.id||!o?.sourceId||!o?.entityId||o?.pageId===undefined||o?.pageId===null||String(o.pageId)==='')errors.push(`Occurrence ${o?.id||'(missing ID)'} has incomplete source/entity/page metadata.`);if(o?.id){if(ids.has(String(o.id)))errors.push(`Duplicate source occurrence ID ${o.id}.`);else ids.add(String(o.id));}if(!sourceIds.has(String(o?.sourceId||'')))errors.push(`Occurrence ${o?.id||'(missing ID)'} references missing source ${o?.sourceId||'(missing)'}.`);else{const src=sourceById.get(String(o.sourceId));const pageIds=new Set(v11Arrays(src?.pageLedger).map(x=>String(x?.pageId||'')));if(!pageIds.has(String(o.pageId)))errors.push(`Occurrence ${o.id} references missing or mismatched page ${o.pageId} for source ${o.sourceId}.`);}const entityExists=['facts','knowledgeUnits','classifications','traps','bridges','images','puzzles'].some(key=>v11Arrays(store[key]).some(entity=>entity.id===o.entityId));if(!entityExists)errors.push(`Occurrence ${o?.id||'(missing ID)'} points to missing entity ${o?.entityId||'(missing)'}.`);}const imageIds=new Set(v11Arrays(store.images).map(x=>String(x?.id||'')));const entityIds=new Set(['facts','knowledgeUnits','classifications','traps','bridges','images','puzzles'].flatMap(k=>v11Arrays(store[k]).map(x=>String(x?.id||''))));const imageOccIds=new Set();for(const o of v11Arrays(store.imageOccurrences)){if(!o?.id)errors.push('An image occurrence is missing its ID.');else if(imageOccIds.has(String(o.id)))errors.push(`Duplicate image occurrence ID ${o.id}.`);else imageOccIds.add(String(o.id));if(!o?.sourceId||!sourceIds.has(String(o.sourceId)))errors.push(`Image occurrence ${o?.id||'(missing ID)'} has missing or unknown sourceId ${o?.sourceId||'(missing)'}.`);if(!o?.imageId||!imageIds.has(String(o.imageId)))errors.push(`Image occurrence ${o?.id||'(missing ID)'} has missing or unknown imageId ${o?.imageId||'(missing)'}.`);const src=v11Arrays(store.sources).find(x=>String(x?.sourceId||'')===String(o?.sourceId||''));const pageIds=new Set(v11Arrays(src?.pageLedger).map(x=>String(x?.pageId||'')));if(!o?.pageId||!pageIds.has(String(o.pageId)))errors.push(`Image occurrence ${o?.id||'(missing ID)'} has missing or unknown pageId ${o?.pageId||'(missing)'}.`);if(o?.entityId&&!entityIds.has(String(o.entityId)))errors.push(`Image occurrence ${o.id} references missing entity ${o.entityId}.`);}return errors;}
     function v11StableId(prefix,sourceId,content){return prefix+'-'+v11Hash(v11Norm(sourceId)+'|'+v11Norm(content));}
     function v11Text(e){return [e.content,e.statement,e.text,e.title,e.canonicalTitle,e.questionStem,e.description].filter(Boolean).join(' ');}
-    function v11Tokens(s){return new Set(v11Norm(s).split(/\s+/).filter(x=>x.length>2));}
+    function v11Tokens(s){return new Set(v11Norm(s).split(/\s+/).map(w=>w.replace(/^[.,;:!?/+-]+|[.,;:!?/-]+$/g,'')).filter(x=>x&&!V11_SYM_TEST_RE.test(x)&&!V11_STOP_WORDS.has(x)&&(x.length>2||/\d/.test(x)||V11_CLINICAL_SHORT_RE.test(x))));}
     function v11Similarity(a,b){const A=v11Tokens(a),B=v11Tokens(b);if(!A.size||!B.size)return 0;let n=0;for(const x of A)if(B.has(x))n++;return n/(A.size+B.size-n);}
     function v11Arrays(x){return Array.isArray(x)?x:[];}
     function v11ValidateEnvelope(d){const errors=[],warnings=[],counts={};if(!d||typeof d!=='object'||Array.isArray(d))return {errors:['Top-level JSON must be an object.'],warnings,counts};
@@ -8982,12 +8995,22 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
     function v11CanonicalFactMatch(incoming,existing){
       const a=v11Norm(v11Text(incoming)),b=v11Norm(v11Text(existing));
       if(!a||!b)return null;
-      if(a===b)return {kind:'EXACT_DUPLICATE',score:1};
+      const sigA=v11ClinicalSig(a),sigB=v11ClinicalSig(b);
+      const clinDiff=v11HasClinicalDiff(sigA,sigB);
+      if(a===b){
+        if(clinDiff)return {kind:'POSSIBLE_OVERLAP',score:1,guarded:true,clinicalDiff:true,requiresHumanReview:true,reason:'Clinically meaningful negation, comparison/direction symbol, value, unit, route, ion, spine level or context differs; do not auto-classify as duplicate.'};
+        return {kind:'EXACT_DUPLICATE',score:1};
+      }
+      const baseA=v11BaseNorm(a),baseB=v11BaseNorm(b);
+      if(baseA&&baseA===baseB&&clinDiff){
+        return {kind:'POSSIBLE_OVERLAP',score:1,guarded:true,clinicalDiff:true,requiresHumanReview:true,reason:'Clinically meaningful comparison/direction symbol differs; do not auto-classify as duplicate.'};
+      }
       // Similarity must never erase clinically meaningful differences.
-      const criticalPatterns=[/\bno\b|\bnot\b|\bwithout\b|\babsent\b|\bnegative\b|\bpositive\b|\bnever\b|\bonly\b|\bexcept\b/,
-        /\b\d+(?:\.\d+)?\s*(?:%|mg|mcg|g|ml|mm|cm|kg|iu|units?|days?|hours?)\b/,
-        /\b(?:acute|chronic|adult|paediatric|pediatric|neonatal|pregnant| pregnancy|left|right|proximal|distal|first-line|second-line)\b/];
-      for(const pattern of criticalPatterns){const aa=(a.match(pattern)||[]).join('|'),bb=(b.match(pattern)||[]).join('|');if(aa!==bb)return {kind:'POSSIBLE_OVERLAP',score:v11Similarity(a,b),guarded:true,reason:'Clinically meaningful negation, value, unit or context differs; do not auto-classify as duplicate.'};}
+      if(clinDiff){
+        const score=v11Similarity(a,b);
+        if(score>=0.40||(baseA&&baseA===baseB))return {kind:'POSSIBLE_OVERLAP',score,guarded:true,clinicalDiff:true,requiresHumanReview:true,reason:'Clinically meaningful negation, comparison/direction symbol, value, unit, route, ion, spine level or context differs; do not auto-classify as duplicate.'};
+        return null;
+      }
       const score=v11Similarity(a,b);
       if(score>=0.82)return {kind:'LIKELY_SEMANTIC_DUPLICATE',score,requiresHumanReview:true};
       if(score>=0.58)return {kind:'POSSIBLE_OVERLAP',score,requiresHumanReview:true};
@@ -9016,34 +9039,46 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       for(const x of v11Arrays(v11KB.knowledgeUnits)){const t=v11Norm(x.canonicalTitle||x.title||x.topic||'');if(t&&!kuTitleMap.has(t))kuTitleMap.set(t,x);}
       const imgFpMap=new Map();
       for(const x of v11Arrays(v11KB.images)){const fp=String(x.imageFingerprint||x.contentFingerprint||'').trim();if(fp&&!imgFpMap.has(fp))imgFpMap.set(fp,x);}
-      // Index existing facts by exact normalized text + inverted token buckets for fast semantic matching
-      const existingFacts=v11Arrays(v11KB.facts);
+      // Index existing facts (plus newly inserted incoming facts within this file) by exact norm, baseNorm, and inverted token buckets
+      const allFacts=v11Arrays(v11KB.facts).slice();
       const exactFactMap=new Map();
+      const baseFactMap=new Map();
       const factTokenIndex=new Map();
-      const factNorms=new Array(existingFacts.length);
-      for(let i=0;i<existingFacts.length;i++){
-        const norm=v11Norm(v11Text(existingFacts[i]));
-        factNorms[i]=norm;
-        if(!norm)continue;
-        if(!exactFactMap.has(norm))exactFactMap.set(norm,existingFacts[i]);
+      const indexFact=(fact)=>{
+        const norm=v11Norm(v11Text(fact));
+        if(!norm)return;
+        const idx=allFacts.length;
+        allFacts.push(fact);
+        if(!exactFactMap.has(norm))exactFactMap.set(norm,fact);
+        const base=v11BaseNorm(norm);
+        if(base){let bl=baseFactMap.get(base);if(!bl){bl=[];baseFactMap.set(base,bl);}bl.push(fact);}
         const toks=v11Tokens(norm);
         for(const tok of toks){
-          if(tok.length<3)continue;
           let bucket=factTokenIndex.get(tok);
           if(!bucket){bucket=[];factTokenIndex.set(tok,bucket);}
-          bucket.push(i);
+          bucket.push(idx);
         }
-      }
-      const maxBucketSize=Math.max(25,Math.floor(existingFacts.length*0.18));
+      };
+      const seedFacts=allFacts.splice(0,allFacts.length);
+      for(let i=0;i<seedFacts.length;i++)indexFact(seedFacts[i]);
       const findBestFactMatch=(incoming)=>{
         const a=v11Norm(v11Text(incoming));
         if(!a)return null;
         const exact=exactFactMap.get(a);
         if(exact)return {kind:'EXACT_DUPLICATE',score:1,old:exact};
+        // Fast O(1) symbol-stripped collision check (e.g. BP > 180 vs BP < 180, Potassium ↑ vs ↓)
+        const base=v11BaseNorm(a);
+        if(base&&baseFactMap.has(base)){
+          const bl=baseFactMap.get(base);
+          for(let j=0;j<bl.length;j++){
+            const m=v11CanonicalFactMatch(incoming,bl[j]);
+            if(m)return {...m,old:bl[j]};
+          }
+        }
         const toks=v11Tokens(a);
+        const maxBucketSize=Math.max(25,Math.floor(allFacts.length*0.18));
         const hits=new Map();
         for(const tok of toks){
-          if(tok.length<3)continue;
           const bucket=factTokenIndex.get(tok);
           if(!bucket||bucket.length>maxBucketSize)continue;
           for(let j=0;j<bucket.length;j++){const idx=bucket[j];hits.set(idx,(hits.get(idx)||0)+1);}
@@ -9051,7 +9086,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         let match=null;
         for(const [idx,shared] of hits.entries()){
           if(shared<2&&toks.size>3)continue;
-          const old=existingFacts[idx];
+          const old=allFacts[idx];
           const m=v11CanonicalFactMatch(incoming,old);
           if(m&&(!match||m.score>match.score))match={...m,old};
         }
@@ -9067,6 +9102,8 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
           }
           continue;
         }
+        // Source occurrences are remapped in v11CommitImportCore; never insert blindly as orphan rows.
+        if(type==='sourceOccurrence'){candidates.push({type,key,id,incoming:e,classification:'PROVENANCE_OCCURRENCE',action:'provenance_occurrence'});continue;}
         if(type==='conflict'||(type==='classification'&&String(e.classification||e.type||'').toUpperCase().includes('CONFLICT'))){const linked=v11Arrays(e.entityIds).map(fid=>v11Arrays(d.facts).find(f=>String(f.id)===String(fid))).filter(Boolean);const classification=v11InferConflictClass(e,linked);candidates.push({type,key,id,incoming:e,classification,action:'review'});summary.conflicts++;continue;}
         if(type==='fact'){
           const match=findBestFactMatch(e);
@@ -9076,10 +9113,12 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
               candidates.push({type:'fact',key:'facts',id,incoming:e,existingId:match.old.id,classification:'EXACT_DUPLICATE_PROVENANCE',action:'provenance'});
             }else{
               summary.semanticCandidates++;
-              candidates.push({type,key,id,incoming:e,existingId:match.old.id,classification:match.kind,score:match.score,action:'review'});
+              candidates.push({type,key,id,incoming:e,existingId:match.old.id,classification:match.kind,score:match.score,guarded:!!match.guarded,clinicalDiff:!!match.clinicalDiff,action:'review'});
             }
             continue;
           }
+          // Index accepted incoming fact so subsequent duplicates/conflicts inside the SAME file are caught.
+          indexFact({...e,id});
         }
         if(type==='knowledgeUnit'){const t=v11Norm(e.canonicalTitle||e.title||e.topic||'');const old=t&&kuTitleMap.get(t);if(old){candidates.push({type,key,id,incoming:e,existingId:old.id,classification:'SAME_TITLE_CANDIDATE',action:'review'});summary.semanticCandidates++;continue;}}
         if(type==='image'){const fp=String(e.imageFingerprint||e.contentFingerprint||'').trim();const old=fp&&imgFpMap.get(fp);if(old){candidates.push({type,key,id,incoming:e,existingId:old.id,classification:'DUPLICATE_IMAGE_FINGERPRINT',action:'review'});summary.semanticCandidates++;continue;}}
@@ -9112,22 +9151,63 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       if(sameSource.length){showToast('Source ID already exists with different content. Import blocked; create an explicit source revision ID after reviewing the difference.');return;}
       if(!Array.isArray(v11KB.rollbackCheckpoints))v11KB.rollbackCheckpoints=[];const checkpointsBefore=v11KB.rollbackCheckpoints.slice();const snapshot=JSON.parse(JSON.stringify(v11KB));delete snapshot.rollbackCheckpoints;const mergeId=v11StableId('MERGE',sourceId,fingerprint);const checkpoint={checkpointId:v11StableId('CHECKPOINT','MERGE',mergeId),action:'MERGE',status:'AVAILABLE',mergeId,sourceId,createdAt:new Date().toISOString(),store:snapshot};
       const added={};for(const key of ['knowledgeUnits','facts','classifications','traps','bridges','images','puzzles','relationships','sourceOccurrences','imageOccurrences','conflicts'])added[key]=0;
-      const held=[];for(const c of p.candidates){if(c.action==='review'){const item={...c,reviewId:v11StableId('REVIEW',sourceId,c.id),sourceId,createdAt:new Date().toISOString(),status:'PENDING'};held.push(item);v11KB.reviewQueue.push(item);if(c.type==='conflict'||c.classification==='GENUINE_CONFLICT'||c.classification==='GENUINE_CONTRADICTION'||c.classification==='INTENTIONAL_INACCURACY'||c.classification==='SOURCE_INTERNAL_ERROR'||c.classification==='CONTEXT_DEPENDENT_VARIANT')v11KB.conflicts.push(item);continue;}if(c.action==='provenance'){continue;}const arr=v11KB[c.key];if(arr.some(x=>x.id===c.id))continue;const copy={...c.incoming,id:c.id,sourceId,subject:d.subject||document.getElementById('v11-subject').value,collection:d.collection||document.getElementById('v11-collection').value,sourcePageIds:v11Union(c.incoming.sourcePageIds,(c.incoming.sourcePageId||c.incoming.pageNumber)?[c.incoming.sourcePageId||c.incoming.pageNumber]:[]),contentFingerprint:await v11Sha256(v11Norm(v11Text(c.incoming)))};arr.push(copy);added[c.key]++;}
-      // Every incoming fact, including a newly inserted fact or an exact duplicate,
-      // receives a canonical source occurrence. Count only genuinely new occurrence rows.
+      const held=[];
+      const remapToExisting=new Map();
+      const heldByIncomingId=new Map();
+      for(const c of p.candidates){
+        if(c.action==='review'){
+          const item={...c,pendingOccurrences:[],reviewId:v11StableId('REVIEW',sourceId,c.id),sourceId,createdAt:new Date().toISOString(),status:'PENDING'};
+          held.push(item);
+          heldByIncomingId.set(String(c.id),item);
+          v11KB.reviewQueue.push(item);
+          if(c.type==='conflict'||c.classification==='GENUINE_CONFLICT'||c.classification==='GENUINE_CONTRADICTION'||c.classification==='INTENTIONAL_INACCURACY'||c.classification==='SOURCE_INTERNAL_ERROR'||c.classification==='CONTEXT_DEPENDENT_VARIANT')v11KB.conflicts.push(item);
+          continue;
+        }
+        if(c.action==='provenance'){if(c.existingId)remapToExisting.set(String(c.id),String(c.existingId));continue;}
+        if(c.action==='provenance_occurrence'){continue;}
+        const arr=v11KB[c.key];if(arr.some(x=>x.id===c.id))continue;
+        const copy={...c.incoming,id:c.id,sourceId,subject:d.subject||document.getElementById('v11-subject').value,collection:d.collection||document.getElementById('v11-collection').value,sourcePageIds:v11Union(c.incoming.sourcePageIds,(c.incoming.sourcePageId||c.incoming.pageNumber)?[c.incoming.sourcePageId||c.incoming.pageNumber]:[]),contentFingerprint:await v11Sha256(v11Norm(v11Text(c.incoming)))};
+        arr.push(copy);added[c.key]++;
+      }
+      // Every incoming fact that entered canonical storage (or matched an exact duplicate)
+      // receives a canonical source occurrence. Review-held facts park provenance in pendingOccurrences[].
       for(const f of v11Arrays(d.facts)){
         const incomingId=v11EntityId(f,'fact',sourceId);
-        const target=v11KB.facts.find(old=>old.id===incomingId)||v11KB.facts.find(old=>v11CanonicalFactMatch(f,old)?.kind==='EXACT_DUPLICATE');
+        const mappedId=remapToExisting.get(String(incomingId))||incomingId;
+        const target=v11KB.facts.find(old=>old.id===mappedId)||v11KB.facts.find(old=>v11CanonicalFactMatch(f,old)?.kind==='EXACT_DUPLICATE');
         if(!target)continue;
         const pages=v11Union(f.sourcePageIds,[f.sourcePageId||f.pageNumber]);
         target.sourcePageIds=v11Union(target.sourcePageIds,pages);
         for(const pg of pages){const occ=v11Occurrence(sourceId,target.id,pg);if(v11LinkOccurrence(target,occ))added.sourceOccurrences++;}
       }
+      const findCanonicalEntity=(eid)=>['facts','knowledgeUnits','classifications','traps','bridges','images','puzzles'].map(k=>v11Arrays(v11KB[k]).find(x=>String(x?.id||'')===String(eid))).find(Boolean)||null;
       for(const o of v11Arrays(d.sourceOccurrences)){
-        const occurrence={...o,sourceId:o.sourceId||sourceId,pageId:String(o.pageId??o.pageNumber??o.page??'')};
-        const entity=v11KB.facts.find(x=>x.id===occurrence.entityId)||v11KB.knowledgeUnits.find(x=>x.id===occurrence.entityId);
-        if(entity){if(v11LinkOccurrence(entity,occurrence))added.sourceOccurrences++;}
-        else if(!v11KB.sourceOccurrences.some(x=>x.id===occurrence.id)){v11KB.sourceOccurrences.push(occurrence);added.sourceOccurrences++;}
+        const rawEntityId=String(o.entityId||'');
+        const occSourceId=o.sourceId||sourceId;
+        const pageId=String(o.pageId??o.pageNumber??o.page??'');
+        // Held for human review -> attach to reviewQueue item.pendingOccurrences[], never insert orphan.
+        if(heldByIncomingId.has(rawEntityId)){
+          const heldItem=heldByIncomingId.get(rawEntityId);
+          if(!Array.isArray(heldItem.pendingOccurrences))heldItem.pendingOccurrences=[];
+          const occ={...o,sourceId:occSourceId,entityId:rawEntityId,pageId};
+          if(!heldItem.pendingOccurrences.some(x=>x.id===occ.id))heldItem.pendingOccurrences.push(occ);
+          continue;
+        }
+        // Exact duplicate -> remap entityId to existing canonical ID.
+        const remappedId=remapToExisting.get(rawEntityId)||rawEntityId;
+        const isRemapped=remappedId!==rawEntityId;
+        const canonicalEntity=findCanonicalEntity(remappedId);
+        if(canonicalEntity){
+          const occId=isRemapped&&v11KB.sourceOccurrences.some(x=>String(x.id)===String(o.id)&&String(x.entityId)!==remappedId)
+            ?v11StableId('OCC',occSourceId,remappedId+'|'+pageId+'|'+(o.kind||'source'))
+            :(o.id||v11StableId('OCC',occSourceId,remappedId+'|'+pageId+'|'+(o.kind||'source')));
+          const occurrence={...o,id:occId,sourceId:occSourceId,entityId:remappedId,pageId,originalEntityId:isRemapped?rawEntityId:o.originalEntityId};
+          if(v11LinkOccurrence(canonicalEntity,occurrence))added.sourceOccurrences++;
+        }else if(rawEntityId){
+          // Unknown entity not in canonical storage or reviewQueue — keep so integrity audit flags genuine corruption.
+          const occurrence={...o,sourceId:occSourceId,pageId};
+          if(!v11KB.sourceOccurrences.some(x=>x.id===occurrence.id)){v11KB.sourceOccurrences.push(occurrence);added.sourceOccurrences++;}
+        }
       }
       for(const o of v11Arrays(d.imageOccurrences))if(!v11KB.imageOccurrences.some(x=>x.id===o.id)){v11KB.imageOccurrences.push({...o,sourceId:o.sourceId||sourceId});added.imageOccurrences++;}
       // Register the source before integrity auditing so image occurrences can resolve their page ledger.
@@ -9335,7 +9415,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
             ${isConflict
               ? `<button type="button" class="btn btn-soft-cyan" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CLASSIFY_INTENTIONAL_INACCURACY')">Intentional inaccuracy</button><button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CLASSIFY_SOURCE_INTERNAL_ERROR')">Source internal error</button><button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CLASSIFY_CONTEXT_VARIANT')">Context-dependent</button><button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CONFIRM_CONFLICT')">Confirm genuine contradiction</button>`
-              : `<button type="button" class="btn btn-soft-cyan" onclick="v11ResolveReview(&quot;${safeId}&quot;,'MARK_DUPLICATE')">Mark semantic duplicate</button><button type="button" class="btn btn-emerald" onclick="v11ResolveReview(&quot;${safeId}&quot;,'ACCEPT_NEW')">Accept as new</button>`}
+              : `<button type="button" class="btn btn-soft-cyan" onclick="v11ResolveReview(&quot;${safeId}&quot;,'MARK_DUPLICATE')">Mark semantic duplicate</button><button type="button" class="btn btn-emerald" onclick="v11ResolveReview(&quot;${safeId}&quot;,'ACCEPT_NEW')">Accept as new</button>${r.clinicalDiff?`<button type="button" class="btn btn-soft-rose" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CONFIRM_CONFLICT')">Confirm genuine contradiction</button>`:''}`}
             <button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'REJECT')">Reject with reason</button>
           </div>
         </div>`;
@@ -9348,7 +9428,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       if(!source)return {ok:false,reason:'Source registry entry is missing; provenance cannot be attached.'};
       const target=v11KB.facts.find(x=>String(x.id)===targetId)||v11KB.knowledgeUnits.find(x=>String(x.id)===targetId);
       if(!target)return {ok:false,reason:'Canonical target record no longer exists; provenance was not attached.'};
-      const rawRows=v11Arrays(incoming.sourceOccurrences);
+      const rawRows=[...v11Arrays(incoming.sourceOccurrences),...v11Arrays(item.pendingOccurrences)];
       const pages=v11Union(incoming.sourcePageIds,(incoming.sourcePageId||incoming.pageNumber)?[incoming.sourcePageId||incoming.pageNumber]:[]);
       for(const raw of rawRows){const pg=raw.pageId??raw.pageNumber??raw.page??'';if(pg!=='')pages.push(String(pg));}
       const uniquePages=[...new Set(pages.map(String).filter(Boolean))];
@@ -9373,32 +9453,58 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       if(!v11EnsureStorageWritable())return;
       const item=v11KB.reviewQueue.find(x=>String(x.reviewId||x.id)===String(id)&&String(x.status||'PENDING').toUpperCase()==='PENDING');
       if(!item)return showToast('Pending review not found; refresh the Knowledge Base.');
+      const validDecisions=new Set(['ACCEPT_NEW','MARK_DUPLICATE','CONFIRM_CONFLICT','CLASSIFY_INTENTIONAL_INACCURACY','CLASSIFY_SOURCE_INTERNAL_ERROR','CLASSIFY_CONTEXT_VARIANT','REJECT']);
+      if(!validDecisions.has(decision))return showToast('Unsupported review decision.');
       let reason='';
       if(decision==='REJECT'){reason=prompt('Required reason for rejecting this candidate:')||'';if(!reason.trim())return showToast('Rejection cancelled: a reason is required.');}
-      if(decision==='ACCEPT_NEW'&&!item.incoming)return showToast('Cannot accept: incoming record is missing.');
-      if(!Array.isArray(v11KB.rollbackCheckpoints))v11KB.rollbackCheckpoints=[];const prior=JSON.parse(JSON.stringify(v11KB));delete prior.rollbackCheckpoints;
-      v11KB.rollbackCheckpoints.push({checkpointId:v11StableId('CHECKPOINT','REVIEW',String(id),Date.now()),createdAt:new Date().toISOString(),action:'REVIEW_RESOLUTION',status:'AVAILABLE',reviewId:String(id),store:prior});
-      if(v11KB.rollbackCheckpoints.length>20)v11KB.rollbackCheckpoints.shift();
+      if(decision==='ACCEPT_NEW'){
+        if(!item.incoming)return showToast('Cannot accept: incoming record is missing.');
+        if(!Array.isArray(v11KB[item.key||'facts']))return showToast('Unsupported record collection: '+(item.key||'facts'));
+      }
+      // Capture pre-mutation snapshot; only push rollback checkpoint after validation & MARK_DUPLICATE succeed.
+      if(!Array.isArray(v11KB.rollbackCheckpoints))v11KB.rollbackCheckpoints=[];
+      const prior=JSON.parse(JSON.stringify(v11KB));delete prior.rollbackCheckpoints;
+      const pushCheckpoint=()=>{v11KB.rollbackCheckpoints.push({checkpointId:v11StableId('CHECKPOINT','REVIEW',String(id),Date.now()),createdAt:new Date().toISOString(),action:'REVIEW_RESOLUTION',status:'AVAILABLE',reviewId:String(id),store:prior});if(v11KB.rollbackCheckpoints.length>20)v11KB.rollbackCheckpoints.shift();};
+      const migrateIncomingOccurrences=(entity,key)=>{
+        if(key!=='facts'&&key!=='knowledgeUnits')return;
+        for(const pg of entity.sourcePageIds){const occ=v11Occurrence(item.sourceId,entity.id,pg);v11LinkOccurrence(entity,occ);}
+        const rawOccs=[...v11Arrays(item.incoming?.sourceOccurrences),...v11Arrays(item.pendingOccurrences)];
+        for(const raw of rawOccs){
+          const pg=String(raw.pageId??raw.pageNumber??raw.page??'');
+          if(!pg)continue;
+          const occ={...raw,id:raw.id||v11StableId('OCC',raw.sourceId||item.sourceId,entity.id+'|'+pg),sourceId:raw.sourceId||item.sourceId,entityId:entity.id,pageId:pg};
+          v11LinkOccurrence(entity,occ);
+        }
+      };
       const now=new Date().toISOString();
       if(decision==='ACCEPT_NEW'){
         const key=item.key||'facts',arr=v11KB[key];
-        if(!Array.isArray(arr))return showToast('Unsupported record collection: '+key);
+        pushCheckpoint();
         if(!arr.some(x=>x.id===item.id)){
           const incoming={...item.incoming,id:item.id,sourceId:item.sourceId,sourcePageIds:v11Union(item.incoming.sourcePageIds,(item.incoming.sourcePageId||item.incoming.pageNumber)?[item.incoming.sourcePageId||item.incoming.pageNumber]:[])};
           arr.push(incoming);
-          if(key==='facts'||key==='knowledgeUnits'){
-            for(const pg of incoming.sourcePageIds){const occ=v11Occurrence(item.sourceId,incoming.id,pg);v11LinkOccurrence(incoming,occ);}
-            for(const raw of v11Arrays(item.incoming.sourceOccurrences)){const occ={...raw,sourceId:raw.sourceId||item.sourceId,entityId:incoming.id,pageId:String(raw.pageId??raw.pageNumber??raw.page??'')};v11LinkOccurrence(incoming,occ);}
-          }
+          migrateIncomingOccurrences(incoming,key);
         }
         item.status='RESOLVED';item.decision='ACCEPTED_AS_NEW';
-      }else if(decision==='MARK_DUPLICATE'){const linked=v11AttachReviewProvenance(item);if(!linked.ok)return showToast('Cannot mark duplicate: '+linked.reason);item.status='RESOLVED';item.decision='SEMANTIC_DUPLICATE';item.provenanceTargetId=linked.targetId;item.provenanceOccurrencesAdded=linked.added;}
-      else if(decision==='CONFIRM_CONFLICT'){item.status='RESOLVED';item.classification='GENUINE_CONTRADICTION';item.decision='CONFIRMED_GENUINE_CONTRADICTION';}
-      else if(decision==='CLASSIFY_INTENTIONAL_INACCURACY'){item.status='RESOLVED';item.classification='INTENTIONAL_INACCURACY';item.decision='CLASSIFIED_INTENTIONAL_INACCURACY';}
-      else if(decision==='CLASSIFY_SOURCE_INTERNAL_ERROR'){item.status='RESOLVED';item.classification='SOURCE_INTERNAL_ERROR';item.decision='CLASSIFIED_SOURCE_INTERNAL_ERROR';}
-      else if(decision==='CLASSIFY_CONTEXT_VARIANT'){item.status='RESOLVED';item.classification='CONTEXT_DEPENDENT_VARIANT';item.decision='CLASSIFIED_CONTEXT_DEPENDENT_VARIANT';}
-      else if(decision==='REJECT'){item.status='REJECTED';item.decision='REJECTED_WITH_REASON';item.reason=reason.trim();}
-      else return showToast('Unsupported review decision.');
+      }else if(decision==='MARK_DUPLICATE'){
+        const linked=v11AttachReviewProvenance(item);
+        if(!linked.ok)return showToast('Cannot mark duplicate: '+linked.reason);
+        pushCheckpoint();
+        item.status='RESOLVED';item.decision='SEMANTIC_DUPLICATE';item.provenanceTargetId=linked.targetId;item.provenanceOccurrencesAdded=linked.added;
+      }else if(decision==='CONFIRM_CONFLICT'){
+        pushCheckpoint();
+        // Preserve BOTH statements on explicit human confirmation of a genuine contradiction.
+        const key=item.key||'facts';
+        if(item.incoming&&item.type!=='conflict'&&key==='facts'&&Array.isArray(v11KB.facts)&&!v11KB.facts.some(x=>x.id===item.id)){
+          const incoming={...item.incoming,id:item.id,sourceId:item.sourceId,conflictStatus:'GENUINE_CONTRADICTION',reviewItemId:String(item.reviewId||item.id),conflictsWithId:item.existingId||null,sourcePageIds:v11Union(item.incoming.sourcePageIds,(item.incoming.sourcePageId||item.incoming.pageNumber)?[item.incoming.sourcePageId||item.incoming.pageNumber]:[])};
+          v11KB.facts.push(incoming);
+          migrateIncomingOccurrences(incoming,'facts');
+        }
+        item.status='RESOLVED';item.classification='GENUINE_CONTRADICTION';item.decision='CONFIRMED_GENUINE_CONTRADICTION';
+      }else if(decision==='CLASSIFY_INTENTIONAL_INACCURACY'){pushCheckpoint();item.status='RESOLVED';item.classification='INTENTIONAL_INACCURACY';item.decision='CLASSIFIED_INTENTIONAL_INACCURACY';}
+      else if(decision==='CLASSIFY_SOURCE_INTERNAL_ERROR'){pushCheckpoint();item.status='RESOLVED';item.classification='SOURCE_INTERNAL_ERROR';item.decision='CLASSIFIED_SOURCE_INTERNAL_ERROR';}
+      else if(decision==='CLASSIFY_CONTEXT_VARIANT'){pushCheckpoint();item.status='RESOLVED';item.classification='CONTEXT_DEPENDENT_VARIANT';item.decision='CLASSIFIED_CONTEXT_DEPENDENT_VARIANT';}
+      else if(decision==='REJECT'){pushCheckpoint();item.status='REJECTED';item.decision='REJECTED_WITH_REASON';item.reason=reason.trim();}
       item.resolvedAt=now;item.resolutionAudit={decision:item.decision,at:now,reason:reason||null};
       for(const c of v11KB.conflicts){if((item.reviewId&&String(c.reviewId)===String(item.reviewId))||(String(c.id)===String(item.id)&&String(c.sourceId)===String(item.sourceId))){c.status=item.status;c.classification=item.classification||c.classification;c.decision=item.decision;c.resolvedAt=now;c.resolutionAudit=item.resolutionAudit;}}
       try{v11SaveStore();}catch(saveError){
@@ -12674,6 +12780,16 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       };
       root.__INICET_PRE_RESTORE_SNAPSHOT = safetySnapshot;
       try { localStorage.setItem('inicet_pre_restore_safety_v1', JSON.stringify({ createdAt: safetySnapshot.createdAt, keyCount: Object.keys(priorLs).length, puzzleCount: safetySnapshot.puzzles.length })); } catch {}
+      try {
+        const stamp = safetySnapshot.createdAt.replace(/[:.]/g, '-').slice(0, 19);
+        const safetyBlob = new Blob([JSON.stringify(safetySnapshot, null, 2)], { type: 'application/json' });
+        const dl = document.createElement('a');
+        dl.href = URL.createObjectURL(safetyBlob);
+        dl.download = `INICET_PreRestore_Safety_${stamp}.json`;
+        document.body.appendChild(dl);
+        dl.click();
+        setTimeout(() => { try { URL.revokeObjectURL(dl.href); dl.remove(); } catch {} }, 1000);
+      } catch {}
 
       // Capture existing API keys so redacted backups never wipe them
       let existingCfg = null;

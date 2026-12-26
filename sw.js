@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inicet-studio-v14';
+const CACHE_NAME = 'inicet-studio-v15';
 const CORE_ASSETS = [
   './',
   './index.html',

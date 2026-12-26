@@ -208,8 +208,8 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
     if (!body.includes('delete cfgObj.geminiKey') || !body.includes('delete cfgObj.groqKey')) contractErrs.push('exportUnifiedBackup must redact geminiKey and groqKey');
   }
   const impBkMatch = idxHtml.match(/async function importUnifiedBackup\(event\)[\s\S]*?\n  \}\n\n  if \('serviceWorker'/);
-  if (!impBkMatch || !impBkMatch[0].includes('root.confirm(') || !impBkMatch[0].includes('inicet_pre_restore_safety_v1')) {
-    contractErrs.push('importUnifiedBackup must confirm() and record pre-restore safety snapshot');
+  if (!impBkMatch || !impBkMatch[0].includes('root.confirm(') || !impBkMatch[0].includes('inicet_pre_restore_safety_v1') || !impBkMatch[0].includes('INICET_PreRestore_Safety_')) {
+    contractErrs.push('importUnifiedBackup must confirm(), record pre-restore safety snapshot, and auto-download safety JSON');
   }
   if (idxHtml.includes('V8_IMPORTED_MANIFEST_KEY')) {
     contractErrs.push('Undefined V8_IMPORTED_MANIFEST_KEY still present');
@@ -230,9 +230,12 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
   if (!idxHtml.includes('window.INICET_V1820 = Object.freeze') && !idxHtml.includes('root.INICET_V1820 = Object.freeze')) {
     contractErrs.push('INICET_V1820 runtime missing');
   }
+  if (!idxHtml.includes('pendingOccurrences') || !idxHtml.includes("conflictStatus:'GENUINE_CONTRADICTION'") || !idxHtml.includes('v11ClinicalSig')) {
+    contractErrs.push('Phase 2 reconciliation fixes (pendingOccurrences / CONFIRM_CONFLICT / v11ClinicalSig) missing');
+  }
   const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v14'")) {
-    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v14');
+  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v15'")) {
+    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v15');
   }
 
   if (contractErrs.length) {
