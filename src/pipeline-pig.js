@@ -323,6 +323,7 @@
   }
 
   // === Puzzle Duplicate & Overlap Scanner (Zero-API, single-pass indexed) ===
+  const DUP_IGNORE_KEY = 'inicet_dup_ignore_pairs_v1';
   const SYM_RE = /[><=≥≤↑↓→]/g;
   const SYM_TEST_RE = /[><=≥≤↑↓→]/;
   const normText = (s) => String(s ?? '').normalize('NFKC').toLowerCase()
@@ -339,10 +340,44 @@
     .replace(/\s+/g, ' ')
     .replace(/^[.,;:!?/ -]+|[.,;:!?/ -]+$/g, '')
     .trim();
+  // Safe medical abbreviation & synonym expansion (preserves symbols, numbers, doses, sides, levels, negations)
+  const MED_SYNONYM_RULES = [
+    [/\bcn\s*(?:vii|7)\b/g, 'facial nerve'],
+    [/\bcn\s*(?:iii|3)\b/g, 'oculomotor nerve'],
+    [/\bcn\s*(?:v|5)\b/g, 'trigeminal nerve'],
+    [/\bcn\s*(?:x|10)\b/g, 'vagus nerve'],
+    [/\bsphenopalatine\b/g, 'pterygopalatine'],
+    [/\bant\.?(?=\s|$|[.,;:!?/()])/g, 'anterior'],
+    [/\bpost\.?(?=\s|$|[.,;:!?/()])/g, 'posterior'],
+    [/\bsup\.?(?=\s|$|[.,;:!?/()])/g, 'superior'],
+    [/\binf\.?(?=\s|$|[.,;:!?/()])/g, 'inferior'],
+    [/\bprox\.?(?=\s|$|[.,;:!?/()])/g, 'proximal'],
+    [/\bdist\.?(?=\s|$|[.,;:!?/()])/g, 'distal'],
+    [/\bgpn\b/g, 'greater petrosal nerve'],
+    [/\bm\/c\b/g, 'most common'],
+    [/\bdoc\b/g, 'drug of choice'],
+    [/\bioc\b/g, 'investigation of choice'],
+    [/\btx\b/g, 'treatment'],
+    [/\bdx\b/g, 'diagnosis'],
+    [/\bhx\b/g, 'history'],
+    [/\bb\/l\b/g, 'bilateral'],
+    [/\bu\/l\b/g, 'unilateral'],
+    [/\bhtn\b/g, 'hypertension'],
+    [/\bdm\b/g, 'diabetes mellitus'],
+    [/\bsah\b/g, 'subarachnoid hemorrhage'],
+    [/\bmi\b/g, 'myocardial infarction'],
+    [/\btb\b/g, 'tuberculosis']
+  ];
+  function expandMedSynonyms(norm) {
+    let out = String(norm ?? '');
+    for (const [re, rep] of MED_SYNONYM_RULES) out = out.replace(re, rep);
+    return out.replace(/\s+/g, ' ').trim();
+  }
   const STOP_WORDS = new Set(['the','and','for','with','from','that','this','are','was','were','have','has','had','but','into','over','under','when','what','which','while','where','then','than','also','most','more','less','very','can','may','only','its','their','been','being','used','cause','causes','common']);
   const NEG_RE = /\b(?:no|not|without|never|absent|except|contraindicated|negative|positive)\b/g;
   const NUM_RE = /\b\d+(?:\.\d+)?(?:\s*(?:%|mg|mcg|g|kg|ml|mm|cm|iu|units?|days?|hours?|hrs?|min))?\b/g;
-  const CTX_RE = /\b(?:left|right|anterior|posterior|superior|inferior|upper|lower|proximal|distal|adult|adults|pediatric|paediatric|neonate|neonates|neonatal|pregnant|pregnancy)\b/g;
+  const CTX_RE = /\b(?:left|right|anterior|posterior|superior|inferior|upper|lower|proximal|distal|bilateral|unilateral|adult|adults|pediatric|paediatric|neonate|neonates|neonatal|pregnant|pregnancy)\b/g;
+  const NERVE_RE = /\b(?:facial|trigeminal|oculomotor|vagus)\s+nerve\b/g;
   const SPINE_RE = /\b[ctls]\d{1,2}\b/g;
   const ROUTE_RE = /\b(?:iv|im|po|sc|pr|sl|io)\b/g;
   const ION_RE = /\b(?:na\+|k\+|ca2\+|mg2\+|cl-|hco3-)(?=\s|$|[.,;:!?/()])/g;
@@ -352,6 +387,7 @@
     num: (norm.match(NUM_RE) || []).sort().join('|'),
     sym: (norm.match(SYM_RE) || []).sort().join('|'),
     ctx: (norm.match(CTX_RE) || []).sort().join('|'),
+    nerve: (norm.match(NERVE_RE) || []).sort().join('|'),
     spine: (norm.match(SPINE_RE) || []).sort().join('|'),
     route: (norm.match(ROUTE_RE) || []).sort().join('|'),
     ion: (norm.match(ION_RE) || []).sort().join('|')
@@ -361,11 +397,12 @@
     (sigA.num !== sigB.num) ||
     (sigA.sym !== sigB.sym) ||
     (sigA.ctx !== sigB.ctx) ||
+    (sigA.nerve !== sigB.nerve) ||
     (sigA.spine !== sigB.spine) ||
     (sigA.route !== sigB.route) ||
     (sigA.ion !== sigB.ion);
   const toTokens = (norm) => new Set(
-    norm.split(' ')
+    expandMedSynonyms(norm).split(' ')
       .map((w) => w.replace(/^[.,;:!?/+-]+|[.,;:!?/-]+$/g, ''))
       .filter((w) => w && !SYM_TEST_RE.test(w) && !STOP_WORDS.has(w) && (w.length >= 3 || /\d/.test(w) || CLINICAL_SHORT_RE.test(w)))
   );
@@ -376,18 +413,61 @@
     return inter / (a.size + b.size - inter);
   };
 
+  function makePairKey(puzzleIdA, pieceIdA, puzzleIdB, pieceIdB) {
+    const x = `${puzzleIdA}::${pieceIdA}`;
+    const y = `${puzzleIdB}::${pieceIdB}`;
+    return x < y ? `${x}|${y}` : `${y}|${x}`;
+  }
+  function getDismissedPairs() {
+    try {
+      const raw = root.localStorage?.getItem(DUP_IGNORE_KEY);
+      if (!raw) return new Set();
+      const arr = JSON.parse(raw);
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch { return new Set(); }
+  }
+  function saveDismissedPairs(set) {
+    try { root.localStorage?.setItem(DUP_IGNORE_KEY, JSON.stringify([...set])); return true; } catch { return false; }
+  }
+
+  function renderWordDiffHtml(textA, textB) {
+    const wordsA = String(textA ?? '').trim().split(/\s+/).filter(Boolean);
+    const wordsB = String(textB ?? '').trim().split(/\s+/).filter(Boolean);
+    const keyOf = (w) => String(w).normalize('NFKC').toLowerCase().replace(/^[.,;:!?()[\]"']+|[.,;:!?()[\]"']+$/g, '');
+    const setA = new Set(wordsA.map(keyOf).filter(Boolean));
+    const setB = new Set(wordsB.map(keyOf).filter(Boolean));
+    const markStyleA = 'background:rgba(244,63,94,0.28);color:#ffe4e6;padding:0 3px;border-radius:3px;';
+    const markStyleB = 'background:rgba(16,185,129,0.28);color:#d1fae5;padding:0 3px;border-radius:3px;';
+    const renderSide = (words, otherSet, markStyle) => words.map((w) => {
+      const k = keyOf(w);
+      return (k && !otherSet.has(k)) ? `<mark style="${markStyle}">${esc(w)}</mark>` : esc(w);
+    }).join(' ');
+    return `<div class="dup-diff-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;font-size:11px;">
+      <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3);border-radius:6px;padding:5px 7px;">
+        <div style="font-size:9px;color:#6ee7b7;font-weight:800;margin-bottom:2px;">A</div>
+        <div style="color:#e2e8f0;line-height:1.4;">${renderSide(wordsA, setB, markStyleA) || '<span style="color:#64748b;">(empty)</span>'}</div>
+      </div>
+      <div style="background:rgba(244,63,94,0.08);border:1px solid rgba(244,63,94,0.3);border-radius:6px;padding:5px 7px;">
+        <div style="font-size:9px;color:#fda4af;font-weight:800;margin-bottom:2px;">B</div>
+        <div style="color:#e2e8f0;line-height:1.4;">${renderSide(wordsB, setA, markStyleB) || '<span style="color:#64748b;">(empty)</span>'}</div>
+      </div>
+    </div>`;
+  }
+
   function checkPuzzleDuplicates(puzzlesList, opts = {}) {
     const scope = opts.scope === 'all' ? 'all' : 'active';
     const activeId = opts.activePuzzleId || null;
     const targets = scope === 'all'
       ? (Array.isArray(puzzlesList) ? puzzlesList : [])
       : (Array.isArray(puzzlesList) ? puzzlesList.filter((p) => p.id === activeId) : []);
+    const dismissed = opts.includeDismissed ? new Set() : getDismissedPairs();
 
     const items = [];
     for (const p of targets) {
       for (const pc of (p.pieces || [])) {
         const raw = String(pc.fact || pc.patchScript || pc.content || '').trim();
         const norm = normText(raw);
+        const synNorm = expandMedSynonyms(norm);
         const baseNorm = baseNormText(norm);
         const cueRaw = String(pc.cue || '').trim();
         const cueNorm = normText(cueRaw);
@@ -399,19 +479,22 @@
           cueNorm,
           raw,
           norm,
+          synNorm,
           baseNorm,
           tokens: toTokens(norm),
-          clin: clinicalSig(norm)
+          clin: clinicalSig(synNorm),
+          conflictFlag: !!pc.conflictFlag
         });
       }
     }
 
     const findings = [];
     const seenPairs = new Set();
-    const pairKey = (a, b) => {
-      const x = `${a.puzzleId}::${a.pieceId}`;
-      const y = `${b.puzzleId}::${b.pieceId}`;
-      return x < y ? `${x}|${y}` : `${y}|${x}`;
+    const pairKey = (a, b) => makePairKey(a.puzzleId, a.pieceId, b.puzzleId, b.pieceId);
+    let skippedDismissed = 0;
+    const isDismissed = (pk) => {
+      if (dismissed.has(pk)) { skippedDismissed++; return true; }
+      return false;
     };
 
     // 1. Exact duplicate facts (O(N)) — run clinicalSig guard before marking EXACT_DUPLICATE
@@ -424,15 +507,18 @@
         const pk = pairKey(orig, it);
         if (!seenPairs.has(pk)) {
           seenPairs.add(pk);
-          const clinDiff = hasClinicalDiff(orig.clin, it.clin);
-          findings.push({
-            kind: clinDiff ? 'CLINICAL_CONFLICT' : 'EXACT_DUPLICATE',
-            score: 1,
-            shared: [],
-            clinicalDiff: clinDiff,
-            keep: orig,
-            dup: it
-          });
+          if (!isDismissed(pk)) {
+            const clinDiff = hasClinicalDiff(orig.clin, it.clin);
+            findings.push({
+              kind: clinDiff ? 'CLINICAL_CONFLICT' : 'EXACT_DUPLICATE',
+              score: 1,
+              shared: [],
+              clinicalDiff: clinDiff,
+              pairKey: pk,
+              keep: orig,
+              dup: it
+            });
+          }
         }
       } else {
         exactMap.set(it.norm, it);
@@ -444,14 +530,17 @@
           const pk = pairKey(orig, it);
           if (!seenPairs.has(pk) && hasClinicalDiff(orig.clin, it.clin)) {
             seenPairs.add(pk);
-            findings.push({
-              kind: 'CLINICAL_CONFLICT',
-              score: 1,
-              shared: [],
-              clinicalDiff: true,
-              keep: orig,
-              dup: it
-            });
+            if (!isDismissed(pk)) {
+              findings.push({
+                kind: 'CLINICAL_CONFLICT',
+                score: 1,
+                shared: [],
+                clinicalDiff: true,
+                pairKey: pk,
+                keep: orig,
+                dup: it
+              });
+            }
           }
         } else {
           baseMap.set(it.baseNorm, it);
@@ -468,15 +557,17 @@
         const pk = pairKey(orig, it);
         if (!seenPairs.has(pk)) {
           seenPairs.add(pk);
-          const sc = jaccard(orig.tokens, it.tokens);
-          findings.push({ kind: 'CUE_COLLISION', score: sc, shared: [], keep: orig, dup: it });
+          if (!isDismissed(pk)) {
+            const sc = jaccard(orig.tokens, it.tokens);
+            findings.push({ kind: 'CUE_COLLISION', score: sc, shared: [], clinicalDiff: false, pairKey: pk, keep: orig, dup: it });
+          }
         }
       } else {
         cueMap.set(it.cueNorm, it);
       }
     }
 
-    // 3. Semantic / token overlap via inverted index (threshold >= 0.55)
+    // 3. Semantic / synonym / token overlap via inverted index (threshold >= 0.55)
     const tokenIndex = new Map();
     for (let i = 0; i < items.length; i++) {
       for (const tok of items[i].tokens) {
@@ -506,16 +597,21 @@
         const sc = jaccard(a.tokens, b.tokens);
         if (sc >= 0.55) {
           seenPairs.add(pk);
-          const shared = [...a.tokens].filter((t) => b.tokens.has(t)).slice(0, 6);
-          const clinDiff = hasClinicalDiff(a.clin, b.clin);
-          findings.push({
-            kind: clinDiff ? 'CLINICAL_CONFLICT' : (sc >= 0.75 ? 'HIGH_OVERLAP' : 'POSSIBLE_OVERLAP'),
-            score: sc,
-            shared,
-            clinicalDiff: clinDiff,
-            keep: a,
-            dup: b
-          });
+          if (!isDismissed(pk)) {
+            const shared = [...a.tokens].filter((t) => b.tokens.has(t)).slice(0, 6);
+            const clinDiff = hasClinicalDiff(a.clin, b.clin);
+            const synonymMatch = a.norm !== b.norm && (a.synNorm === b.synNorm || (a.synNorm !== a.norm || b.synNorm !== b.norm));
+            findings.push({
+              kind: clinDiff ? 'CLINICAL_CONFLICT' : (sc >= 0.75 ? 'HIGH_OVERLAP' : 'POSSIBLE_OVERLAP'),
+              score: sc,
+              shared,
+              clinicalDiff: clinDiff,
+              synonymMatch,
+              pairKey: pk,
+              keep: a,
+              dup: b
+            });
+          }
         }
       }
     }
@@ -537,17 +633,433 @@
       conflicts,
       overlaps,
       cueCollisions,
+      dismissedCount: dismissed.size,
+      skippedDismissed,
       total: findings.length,
       findings
     };
   }
 
   let lastDupScope = 'active';
+  let lastUndoSnapshot = null;
+
+  function resolvePuzzlesList(opts) {
+    if (Array.isArray(opts?.puzzlesList)) return opts.puzzlesList;
+    return (typeof root.INICET_FLOW?.getPuzzlesList === 'function' ? root.INICET_FLOW.getPuzzlesList() : null)
+      || (Array.isArray(root.puzzles) ? root.puzzles : null)
+      || (typeof puzzles !== 'undefined' && Array.isArray(puzzles) ? puzzles : []);
+  }
+  function resolveVaultList(opts) {
+    if (Array.isArray(opts?.vault)) return opts.vault;
+    return (typeof root.INICET_READER_GET_VAULT === 'function' ? root.INICET_READER_GET_VAULT() : null)
+      || (Array.isArray(root.imageVaultIndex) ? root.imageVaultIndex : null)
+      || (typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex) ? imageVaultIndex : []);
+  }
+  function notify(msg) {
+    if (typeof showToast === 'function') showToast(msg);
+    else if (typeof root.showToast === 'function') root.showToast(msg);
+  }
+  function persistAllPuzzles(list) {
+    if (typeof persistPuzzles === 'function') persistPuzzles();
+    else if (typeof root.persistPuzzles === 'function') root.persistPuzzles();
+    if (root.INICET_STORAGE?.savePuzzles) root.INICET_STORAGE.savePuzzles(list).catch(() => {});
+    if (typeof renderActivePuzzle === 'function') renderActivePuzzle();
+    else if (typeof root.renderActivePuzzle === 'function') root.renderActivePuzzle();
+  }
+  function snapshotForUndo(list, label) {
+    try {
+      lastUndoSnapshot = { label, at: new Date().toISOString(), puzzles: JSON.parse(JSON.stringify(list)) };
+    } catch { lastUndoSnapshot = null; }
+  }
+  function findPieceRef(list, puzzleId, pieceId) {
+    const p = list.find((x) => String(x?.id || '') === String(puzzleId));
+    if (!p || !Array.isArray(p.pieces)) return null;
+    const idx = p.pieces.findIndex((x) => String(x?.id || '') === String(pieceId));
+    if (idx < 0) return null;
+    return { puzzle: p, idx, piece: p.pieces[idx] };
+  }
+  function archivePiece(puzzle, piece, reason) {
+    if (!Array.isArray(puzzle.archivedPieces)) puzzle.archivedPieces = [];
+    puzzle.archivedPieces.push({ ...JSON.parse(JSON.stringify(piece)), archivedAt: new Date().toISOString(), archiveReason: reason });
+  }
+  function unionStrings(a, b) {
+    return [...new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].map((x) => String(x ?? '').trim()).filter(Boolean))];
+  }
+  function unionImages(a, b) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
+      if (!raw) continue;
+      const key = typeof raw === 'string' ? raw.trim() : String(raw.key || raw.imageId || raw.id || '').trim();
+      if (!key || seen.has(key.toLowerCase())) continue;
+      seen.add(key.toLowerCase());
+      out.push(typeof raw === 'string' ? { key } : JSON.parse(JSON.stringify(raw)));
+    }
+    return out;
+  }
+  function unionOccurrences(a, b) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
+      if (raw == null) continue;
+      const sig = typeof raw === 'object' ? String(raw.id || JSON.stringify(raw)) : String(raw);
+      if (!sig || seen.has(sig)) continue;
+      seen.add(sig);
+      out.push(typeof raw === 'object' ? JSON.parse(JSON.stringify(raw)) : raw);
+    }
+    return out;
+  }
+  function pickHigherPriority(a, b) {
+    const rank = { A: 3, B: 2, C: 1 };
+    const pa = String(a || '').toUpperCase(), pb = String(b || '').toUpperCase();
+    if ((rank[pa] || 0) >= (rank[pb] || 0)) return pa || pb || undefined;
+    return pb;
+  }
+  function pickBestGrade(a, b) {
+    const rank = { matched: 3, partial: 2, missed: 1, unreviewed: 0 };
+    return (rank[a] || 0) >= (rank[b] || 0) ? (a || b) : b;
+  }
+  function pickBestFsrs(fa, fb) {
+    if (!fa && !fb) return null;
+    if (!fa) return JSON.parse(JSON.stringify(fb));
+    if (!fb) return JSON.parse(JSON.stringify(fa));
+    const ra = Number(fa.reps || 0), rb = Number(fb.reps || 0);
+    let best = ra > rb ? fa : rb > ra ? fb : (Number(fa.stability || 0) >= Number(fb.stability || 0) ? fa : fb);
+    if (String(fb.lastReview || '') > String(fa.lastReview || '') && ra === rb && Number(fb.stability || 0) === Number(fa.stability || 0)) best = fb;
+    const merged = JSON.parse(JSON.stringify(best));
+    merged.reps = Math.max(ra, rb);
+    merged.lapses = Math.max(Number(fa.lapses || 0), Number(fb.lapses || 0));
+    return merged;
+  }
+  function mergePieceMetadataIntoWinner(winner, loser, winPuzzle, losePuzzle) {
+    winner.sourceOccurrences = unionOccurrences(winner.sourceOccurrences, loser.sourceOccurrences);
+    winner.sourcePageIds = unionStrings(winner.sourcePageIds, loser.sourcePageIds);
+    winner.visualImages = unionImages(winner.visualImages, loser.visualImages);
+    if (Array.isArray(winner.images) || Array.isArray(loser.images)) {
+      winner.images = unionImages(winner.images, loser.images);
+    }
+    if (Array.isArray(winner.imgIds) || Array.isArray(loser.imgIds)) {
+      winner.imgIds = unionStrings(winner.imgIds, loser.imgIds);
+    }
+    if (winner.visualImages.length || (winner.images && winner.images.length)) winner.hasVisualImage = true;
+    const pri = pickHigherPriority(winner.priority, loser.priority);
+    if (pri) winner.priority = pri;
+    const bestStars = Math.max(Number(winner.stars || 0), Number(loser.stars || 0));
+    if (bestStars > 0) winner.stars = bestStars;
+    if (losePuzzle && Number(losePuzzle.stars || 0) > Number(winPuzzle.stars || 0)) {
+      winPuzzle.stars = Number(losePuzzle.stars || 0);
+    }
+    const mergedFsrs = pickBestFsrs(winner.fsrs, loser.fsrs);
+    if (mergedFsrs) winner.fsrs = mergedFsrs;
+    if (winner.lastRecallGrade || loser.lastRecallGrade) {
+      winner.lastRecallGrade = pickBestGrade(winner.lastRecallGrade, loser.lastRecallGrade);
+    }
+    const maxStreak = Math.max(Number(winner.streak || 0), Number(loser.streak || 0));
+    if (maxStreak > 0) winner.streak = maxStreak;
+    const maxReps = Math.max(Number(winner.reps || 0), Number(loser.reps || 0));
+    if (maxReps > 0) winner.reps = maxReps;
+    const maxLapses = Math.max(Number(winner.lapses || 0), Number(loser.lapses || 0));
+    if (maxLapses > 0) winner.lapses = maxLapses;
+    if (!winner.cue && loser.cue) winner.cue = loser.cue;
+    if (!winner.hintQ && loser.hintQ) winner.hintQ = loser.hintQ;
+    if (!winner.patchScript && loser.patchScript) winner.patchScript = loser.patchScript;
+    winner.mergedFromIds = unionStrings(winner.mergedFromIds, [loser.id]);
+    winner.updatedAt = new Date().toISOString();
+  }
+
+  function mergeDupPair(keepPuzzleId, keepPieceId, dropPuzzleId, dropPieceId, opts = {}) {
+    if (keepPuzzleId === dropPuzzleId && keepPieceId === dropPieceId) return { ok: false, reason: 'SAME_PIECE' };
+    const list = resolvePuzzlesList(opts);
+    const keepRef = findPieceRef(list, keepPuzzleId, keepPieceId);
+    const dropRef = findPieceRef(list, dropPuzzleId, dropPieceId);
+    if (!keepRef || !dropRef) return { ok: false, reason: 'PIECE_NOT_FOUND' };
+    snapshotForUndo(list, 'Merge');
+    mergePieceMetadataIntoWinner(keepRef.piece, dropRef.piece, keepRef.puzzle, dropRef.puzzle);
+    archivePiece(dropRef.puzzle, dropRef.piece, `MERGED_INTO:${keepPieceId}`);
+    dropRef.puzzle.pieces.splice(dropRef.idx, 1);
+    persistAllPuzzles(list);
+    notify(`Merged duplicate into "${keepRef.piece.cue || keepPieceId}". Tap Undo to revert.`);
+    if (!opts.silent) runPuzzleDupCheck(lastDupScope);
+    return { ok: true, keptId: keepPieceId, droppedId: dropPieceId, merged: keepRef.piece };
+  }
+
+  function extractUniqueNuance(textA, textB) {
+    const a = String(textA || '').trim();
+    const b = String(textB || '').trim();
+    if (!b) return '';
+    const normA = normText(a);
+    const sentences = b.split(/(?<=[.;?!])\s+/).map((s) => s.trim()).filter(Boolean);
+    const novelSentences = sentences.filter((s) => {
+      const ns = normText(s);
+      return ns && !normA.includes(ns);
+    });
+    if (novelSentences.length && novelSentences.join(' ') !== b) {
+      return novelSentences.join(' ');
+    }
+    const toksA = new Set(a.toLowerCase().split(/\s+/).map((w) => w.replace(/^[.,;:!?()[\]"']+|[.,;:!?()[\]"']+$/g, '')).filter(Boolean));
+    const novelWords = b.split(/\s+/).filter((w) => {
+      const k = w.toLowerCase().replace(/^[.,;:!?()[\]"']+|[.,;:!?()[\]"']+$/g, '');
+      return k && !toksA.has(k);
+    });
+    return novelWords.length ? novelWords.join(' ') : b;
+  }
+
+  function appendDupNuance(keepPuzzleId, keepPieceId, dropPuzzleId, dropPieceId, opts = {}) {
+    if (keepPuzzleId === dropPuzzleId && keepPieceId === dropPieceId) return { ok: false, reason: 'SAME_PIECE' };
+    const list = resolvePuzzlesList(opts);
+    const keepRef = findPieceRef(list, keepPuzzleId, keepPieceId);
+    const dropRef = findPieceRef(list, dropPuzzleId, dropPieceId);
+    if (!keepRef || !dropRef) return { ok: false, reason: 'PIECE_NOT_FOUND' };
+    snapshotForUndo(list, 'Append Nuance');
+    const nuance = extractUniqueNuance(`${keepRef.piece.fact || ''} ${keepRef.piece.patchScript || ''}`, dropRef.piece.fact || dropRef.piece.patchScript || '');
+    if (nuance) {
+      const existingPatch = String(keepRef.piece.patchScript || '').trim();
+      keepRef.piece.patchScript = existingPatch ? `${existingPatch}\nNuance: ${nuance}` : `Nuance: ${nuance}`;
+    }
+    mergePieceMetadataIntoWinner(keepRef.piece, dropRef.piece, keepRef.puzzle, dropRef.puzzle);
+    archivePiece(dropRef.puzzle, dropRef.piece, `NUANCE_APPENDED_TO:${keepPieceId}`);
+    dropRef.puzzle.pieces.splice(dropRef.idx, 1);
+    persistAllPuzzles(list);
+    notify(`Appended nuance to "${keepRef.piece.cue || keepPieceId}". Tap Undo to revert.`);
+    if (!opts.silent) runPuzzleDupCheck(lastDupScope);
+    return { ok: true, keptId: keepPieceId, droppedId: dropPieceId, nuance, merged: keepRef.piece };
+  }
+
+  function dismissDupPair(puzzleIdA, pieceIdA, puzzleIdB, pieceIdB, opts = {}) {
+    const pk = makePairKey(puzzleIdA, pieceIdA, puzzleIdB, pieceIdB);
+    const set = getDismissedPairs();
+    set.add(pk);
+    saveDismissedPairs(set);
+    notify('Dismissed pair — remembered so it will not be flagged again.');
+    if (!opts.silent) runPuzzleDupCheck(lastDupScope);
+    return { ok: true, pairKey: pk, dismissedCount: set.size };
+  }
+
+  function resetDismissedPairs(opts = {}) {
+    const count = getDismissedPairs().size;
+    try { root.localStorage?.removeItem(DUP_IGNORE_KEY); } catch {}
+    notify(`Reset ${count} dismissed pair(s).`);
+    if (!opts.silent) runPuzzleDupCheck(lastDupScope);
+    return { ok: true, cleared: count };
+  }
+
+  function flagDupAsConflict(puzzleIdA, pieceIdA, puzzleIdB, pieceIdB, opts = {}) {
+    const list = resolvePuzzlesList(opts);
+    const refA = findPieceRef(list, puzzleIdA, pieceIdA);
+    const refB = findPieceRef(list, puzzleIdB, pieceIdB);
+    if (!refA || !refB) return { ok: false, reason: 'PIECE_NOT_FOUND' };
+    const now = new Date().toISOString();
+    refA.piece.conflictFlag = true;
+    refA.piece.conflictWithId = pieceIdB;
+    refA.piece.conflictMarkedAt = now;
+    refB.piece.conflictFlag = true;
+    refB.piece.conflictWithId = pieceIdA;
+    refB.piece.conflictMarkedAt = now;
+    persistAllPuzzles(list);
+    notify('Flagged both pieces as Conflict — neither was merged or deleted.');
+    if (!opts.silent) runPuzzleDupCheck(lastDupScope);
+    return { ok: true, flagged: [pieceIdA, pieceIdB] };
+  }
+
+  function undoLastDupAction(opts = {}) {
+    if (!lastUndoSnapshot) return { ok: false, reason: 'NO_UNDO_SNAPSHOT' };
+    const list = resolvePuzzlesList(opts);
+    const { label, puzzles: restored } = lastUndoSnapshot;
+    list.splice(0, list.length, ...JSON.parse(JSON.stringify(restored)));
+    lastUndoSnapshot = null;
+    persistAllPuzzles(list);
+    notify(`Undid "${label}" — restored previous puzzle state.`);
+    if (!opts.silent) runPuzzleDupCheck(lastDupScope);
+    return { ok: true, action: label };
+  }
+
+  function removeAllExactDups(opts = {}) {
+    const list = resolvePuzzlesList(opts);
+    const active = typeof getActivePuzzle === 'function' ? getActivePuzzle() : (typeof root.getActivePuzzle === 'function' ? root.getActivePuzzle() : null);
+    const scope = opts.scope || lastDupScope;
+    const report = checkPuzzleDuplicates(list, { scope, activePuzzleId: active?.id || null });
+    const exactPairs = report.findings.filter((f) => f.kind === 'EXACT_DUPLICATE' && !f.clinicalDiff);
+    if (!exactPairs.length) {
+      notify('No 100% exact duplicates (with zero clinical diff) to remove.');
+      return { ok: true, removed: 0 };
+    }
+    if (!opts.skipConfirm && typeof root.confirm === 'function') {
+      const preview = exactPairs.slice(0, 10).map((f) => `• ${(f.dup.raw || '').slice(0, 80)}`).join('\n');
+      const ok = root.confirm(`Remove ${exactPairs.length} exact 100% duplicate piece(s)?\n(Only literal matches with ZERO clinical difference are included; you can Undo afterwards.)\n\n${preview}${exactPairs.length > 10 ? `\n…and ${exactPairs.length - 10} more.` : ''}`);
+      if (!ok) return { ok: false, cancelled: true, removed: 0 };
+    }
+    snapshotForUndo(list, `Remove ${exactPairs.length} Exact Dup(s)`);
+    let removed = 0;
+    const droppedKeys = new Set();
+    for (const f of exactPairs) {
+      const dk = `${f.dup.puzzleId}::${f.dup.pieceId}`;
+      if (droppedKeys.has(dk)) continue;
+      const keepRef = findPieceRef(list, f.keep.puzzleId, f.keep.pieceId);
+      const dropRef = findPieceRef(list, f.dup.puzzleId, f.dup.pieceId);
+      if (!keepRef || !dropRef) continue;
+      mergePieceMetadataIntoWinner(keepRef.piece, dropRef.piece, keepRef.puzzle, dropRef.puzzle);
+      archivePiece(dropRef.puzzle, dropRef.piece, `AUTO_DEDUP_EXACT_INTO:${f.keep.pieceId}`);
+      dropRef.puzzle.pieces.splice(dropRef.idx, 1);
+      droppedKeys.add(dk);
+      removed++;
+    }
+    persistAllPuzzles(list);
+    notify(`Removed ${removed} exact duplicate piece(s). Tap Undo to revert.`);
+    if (!opts.silent) runPuzzleDupCheck(scope);
+    return { ok: true, removed };
+  }
+
+  function removeDupPiece(puzzleId, pieceId, opts = {}) {
+    const list = resolvePuzzlesList(opts);
+    snapshotForUndo(list, 'Delete Extra');
+    const active = typeof getActivePuzzle === 'function' ? getActivePuzzle() : (typeof root.getActivePuzzle === 'function' ? root.getActivePuzzle() : null);
+    if (!opts.puzzlesList && active && active.id === puzzleId && typeof deletePuzzlePiece === 'function') {
+      deletePuzzlePiece(pieceId);
+    } else {
+      const ref = findPieceRef(list, puzzleId, pieceId);
+      if (!ref) return { ok: false, reason: 'PIECE_NOT_FOUND' };
+      archivePiece(ref.puzzle, ref.piece, 'DUP_DELETED');
+      ref.puzzle.pieces.splice(ref.idx, 1);
+      persistAllPuzzles(list);
+      notify('Archived & removed duplicate piece. Tap Undo to revert.');
+    }
+    if (!opts.silent) runPuzzleDupCheck(lastDupScope);
+    return { ok: true, removedId: pieceId };
+  }
+
+  // === Unmatched / Unclassified Image Tray Helpers ===
+  function extractPieceImageKey(im) {
+    if (!im) return '';
+    if (typeof im === 'string') return im.trim();
+    return String(im.key || im.imageId || im.id || '').trim();
+  }
+  function getUnmatchedVaultImages(vault, puzzlesList) {
+    const vList = Array.isArray(vault) ? vault : resolveVaultList();
+    const pList = Array.isArray(puzzlesList) ? puzzlesList : resolvePuzzlesList();
+    const linkedLower = new Set();
+    for (const p of pList) {
+      for (const pc of (p?.pieces || [])) {
+        for (const arr of [pc?.visualImages, pc?.images]) {
+          if (!Array.isArray(arr)) continue;
+          for (const im of arr) {
+            const k = extractPieceImageKey(im);
+            if (k) linkedLower.add(k.toLowerCase());
+          }
+        }
+      }
+    }
+    const out = [];
+    for (const v of vList) {
+      const id = String(v?.imageId || v?.id || '').trim();
+      if (!id) continue;
+      const subj = String(v?.subject || '').trim().toLowerCase();
+      const top = String(v?.topic || '').trim().toLowerCase();
+      const isUnclassified = !subj || subj === 'unclassified' || !top || top === 'unclassified';
+      const isUnlinked = !linkedLower.has(id.toLowerCase());
+      if (isUnclassified || isUnlinked) {
+        const reasons = [];
+        if (isUnclassified) reasons.push('unclassified');
+        if (isUnlinked) reasons.push('unlinked');
+        out.push({ ...v, imageId: id, isUnclassified, isUnlinked, reasons });
+      }
+    }
+    return out;
+  }
+  function linkUnmatchedImageToPiece(imageId, puzzleId, pieceId, opts = {}) {
+    const targetId = String(imageId || '').trim();
+    if (!targetId) return { ok: false, reason: 'IMAGE_ID_REQUIRED' };
+    const pList = resolvePuzzlesList(opts);
+    const vList = resolveVaultList(opts);
+    const ref = findPieceRef(pList, puzzleId, pieceId);
+    if (!ref) return { ok: false, reason: 'PIECE_NOT_FOUND' };
+    const meta = vList.find((x) => String(x?.imageId || x?.id || '').toLowerCase() === targetId.toLowerCase()) || null;
+    if (!Array.isArray(ref.piece.visualImages)) ref.piece.visualImages = [];
+    const exists = ref.piece.visualImages.some((im) => extractPieceImageKey(im).toLowerCase() === targetId.toLowerCase());
+    if (!exists) {
+      ref.piece.visualImages.push({
+        key: meta?.imageId || targetId,
+        imageId: meta?.imageId || targetId,
+        sourceTagId: meta?.sourceTagId || '',
+        label: meta?.label || meta?.sourceTagId || targetId,
+        page: meta?.page || meta?.pdfPageNumber || 1
+      });
+    }
+    ref.piece.hasVisualImage = true;
+    if (meta?.sourceTagId) {
+      if (!Array.isArray(ref.piece.imgIds)) ref.piece.imgIds = [];
+      if (!ref.piece.imgIds.includes(meta.sourceTagId)) ref.piece.imgIds.push(meta.sourceTagId);
+    }
+    let autoClassified = false;
+    if (meta) {
+      const subj = String(meta.subject || '').trim().toLowerCase();
+      const top = String(meta.topic || '').trim().toLowerCase();
+      if (!subj || subj === 'unclassified' || !top || top === 'unclassified') {
+        if (ref.puzzle.subject) meta.subject = ref.puzzle.subject;
+        if (ref.puzzle.topic) meta.topic = ref.puzzle.topic;
+        if (ref.puzzle.subtopic && !meta.subtopic) meta.subtopic = ref.puzzle.subtopic;
+        meta.classificationStatus = 'AUTO_LINKED';
+        meta.updatedAt = new Date().toISOString();
+        autoClassified = true;
+        if (typeof saveImageVaultIndex === 'function') saveImageVaultIndex();
+        else if (typeof root.saveImageVaultIndex === 'function') root.saveImageVaultIndex();
+      }
+    }
+    persistAllPuzzles(pList);
+    notify(`Linked image ${meta?.sourceTagId || targetId} to "${ref.piece.cue || pieceId}".`);
+    return { ok: true, imageId: meta?.imageId || targetId, puzzleId, pieceId, autoClassified };
+  }
+  function unlinkImageFromPiece(imageId, puzzleId, pieceId, opts = {}) {
+    const targetLower = String(imageId || '').trim().toLowerCase();
+    if (!targetLower) return { ok: false, reason: 'IMAGE_ID_REQUIRED' };
+    const pList = resolvePuzzlesList(opts);
+    const vList = resolveVaultList(opts);
+    const ref = findPieceRef(pList, puzzleId, pieceId);
+    if (!ref) return { ok: false, reason: 'PIECE_NOT_FOUND' };
+    const removedTagIds = new Set();
+    const filterArr = (arr) => {
+      if (!Array.isArray(arr)) return arr;
+      return arr.filter((im) => {
+        const k = extractPieceImageKey(im).toLowerCase();
+        if (k === targetLower) {
+          if (im && typeof im === 'object' && im.sourceTagId) removedTagIds.add(String(im.sourceTagId));
+          return false;
+        }
+        return true;
+      });
+    };
+    if (Array.isArray(ref.piece.visualImages)) ref.piece.visualImages = filterArr(ref.piece.visualImages);
+    if (Array.isArray(ref.piece.images)) ref.piece.images = filterArr(ref.piece.images);
+    const meta = vList.find((x) => String(x?.imageId || x?.id || '').toLowerCase() === targetLower);
+    if (meta?.sourceTagId) removedTagIds.add(String(meta.sourceTagId));
+    if (Array.isArray(ref.piece.imgIds) && removedTagIds.size) {
+      const remainingTags = new Set();
+      for (const arr of [ref.piece.visualImages, ref.piece.images]) {
+        for (const im of (Array.isArray(arr) ? arr : [])) {
+          if (im && typeof im === 'object' && im.sourceTagId) remainingTags.add(String(im.sourceTagId));
+        }
+      }
+      ref.piece.imgIds = ref.piece.imgIds.filter((t) => !removedTagIds.has(String(t)) || remainingTags.has(String(t)));
+    }
+    const remainingCount = (Array.isArray(ref.piece.visualImages) ? ref.piece.visualImages.length : 0) + (Array.isArray(ref.piece.images) ? ref.piece.images.length : 0);
+    ref.piece.hasVisualImage = remainingCount > 0;
+    let stillLinkedElsewhere = false;
+    for (const p of pList) {
+      for (const pc of (p?.pieces || [])) {
+        for (const arr of [pc?.visualImages, pc?.images]) {
+          if (!Array.isArray(arr)) continue;
+          if (arr.some((im) => extractPieceImageKey(im).toLowerCase() === targetLower)) stillLinkedElsewhere = true;
+        }
+      }
+    }
+    persistAllPuzzles(pList);
+    notify(`Unlinked image from "${ref.piece.cue || pieceId}".`);
+    return { ok: true, unlinked: true, stillLinkedElsewhere, returnedToUnmatched: !stillLinkedElsewhere };
+  }
+
   function runPuzzleDupCheck(scope = lastDupScope, hostId = 'puzzle-dup-report') {
     lastDupScope = scope === 'all' ? 'all' : 'active';
     const host = root.document?.getElementById(hostId);
-    const list = (typeof root.INICET_FLOW?.getPuzzlesList === 'function' ? root.INICET_FLOW.getPuzzlesList() : null)
-      || (typeof puzzles !== 'undefined' && Array.isArray(puzzles) ? puzzles : []);
+    const list = resolvePuzzlesList();
     const active = typeof getActivePuzzle === 'function' ? getActivePuzzle() : (typeof root.getActivePuzzle === 'function' ? root.getActivePuzzle() : null);
     const report = checkPuzzleDuplicates(list, { scope: lastDupScope, activePuzzleId: active?.id || null });
     if (!host) return report;
@@ -567,59 +1079,46 @@
           <span class="pill-mini pill-empty">${report.scannedPieces} pcs · ${report.scannedPuzzles} puzzle(s)</span>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          ${report.exact > 0 ? `<button type="button" class="btn btn-soft-rose" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.removeAllExactDups()">🧹 Remove All Exact 100% Dups (${report.exact})</button>` : ''}
+          ${report.dismissedCount > 0 ? `<button type="button" class="btn" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.resetDismissedPairs()">Reset Dismissed (${report.dismissedCount})</button>` : ''}
           <button type="button" class="btn ${lastDupScope === 'active' ? 'btn-soft-cyan' : ''}" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.runPuzzleDupCheck('active')">This Puzzle</button>
           <button type="button" class="btn ${lastDupScope === 'all' ? 'btn-soft-cyan' : ''}" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.runPuzzleDupCheck('all')">All Puzzles</button>
           <button type="button" class="btn" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="document.getElementById('${esc(hostId)}').style.display='none'">Hide</button>
         </div>
       </div>
+      ${lastUndoSnapshot ? `<div id="puzzle-dup-undo-toast" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding:6px 10px;border-radius:8px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);font-size:11px;color:#e0f2fe;"><span>Last action: <b>${esc(lastUndoSnapshot.label)}</b></span><button type="button" class="btn btn-soft-cyan" style="min-height:22px;padding:0 9px;font-size:10px;" onclick="INICET_PIG.undoLastDupAction()">↩ Undo Last Merge</button></div>` : ''}
       ${report.total === 0
         ? `<div class="card-sub" style="color:#6ee7b7;">✅ No duplicate pieces, overlapping facts (≥55% similarity), or cue collisions found in ${lastDupScope === 'all' ? 'any puzzle' : 'this puzzle'}.</div>`
-        : `<div style="display:grid;gap:7px;max-height:360px;overflow-y:auto;">
-            ${report.findings.slice(0, 60).map((f) => `
-              <div class="staging-row" style="flex-direction:column;align-items:stretch;gap:5px;">
+        : `<div style="display:grid;gap:7px;max-height:420px;overflow-y:auto;">
+            ${report.findings.slice(0, 60).map((f) => {
+              const aPid = esc(f.keep.puzzleId), aId = esc(f.keep.pieceId);
+              const bPid = esc(f.dup.puzzleId), bId = esc(f.dup.pieceId);
+              return `<div class="staging-row" style="flex-direction:column;align-items:stretch;gap:6px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     <span class="pill-mini ${clsOf(f.kind)}">${labelOf(f.kind)}</span>
-                    <span style="font-size:10.5px;color:#cbd5e1;">${Math.round(f.score * 100)}% similarity${f.shared.length ? ` · shared: ${esc(f.shared.join(', '))}` : ''}${f.clinicalDiff ? ' · clinical detail differs!' : ''}</span>
-                  </div>
-                  <button type="button" class="btn btn-soft-rose" style="min-height:22px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.removeDupPiece('${esc(f.dup.puzzleId)}','${esc(f.dup.pieceId)}')">🗑 Remove Duplicate</button>
-                </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;font-size:11px;">
-                  <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3);border-radius:6px;padding:5px 7px;">
-                    <div style="font-size:9.5px;color:#6ee7b7;font-weight:800;">KEEP · ${esc(f.keep.cue)}${lastDupScope === 'all' ? ` (${esc(f.keep.puzzleLabel)})` : ''}</div>
-                    <div style="color:#e2e8f0;margin-top:2px;">${esc((f.keep.raw || '').slice(0, 180))}</div>
-                  </div>
-                  <div style="background:rgba(244,63,94,0.08);border:1px solid rgba(244,63,94,0.3);border-radius:6px;padding:5px 7px;">
-                    <div style="font-size:9.5px;color:#fda4af;font-weight:800;">COPY · ${esc(f.dup.cue)}${lastDupScope === 'all' ? ` (${esc(f.dup.puzzleLabel)})` : ''}</div>
-                    <div style="color:#e2e8f0;margin-top:2px;">${esc((f.dup.raw || '').slice(0, 180))}</div>
+                    <span style="font-size:10.5px;color:#cbd5e1;">${Math.round(f.score * 100)}% similarity${f.shared.length ? ` · shared: ${esc(f.shared.join(', '))}` : ''}${f.clinicalDiff ? ' · clinical detail differs!' : ''}${f.synonymMatch ? ' · synonym match' : ''}${f.keep.conflictFlag || f.dup.conflictFlag ? ' · 🚩 conflict flagged' : ''}</span>
                   </div>
                 </div>
-              </div>
-            `).join('')}
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;font-size:10px;color:#94a3b8;">
+                  <div><strong style="color:#6ee7b7;">A · ${esc(f.keep.cue)}</strong>${lastDupScope === 'all' ? ` (${esc(f.keep.puzzleLabel)})` : ''}</div>
+                  <div><strong style="color:#fda4af;">B · ${esc(f.dup.cue)}</strong>${lastDupScope === 'all' ? ` (${esc(f.dup.puzzleLabel)})` : ''}</div>
+                </div>
+                ${renderWordDiffHtml(f.keep.raw, f.dup.raw)}
+                <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+                  <button type="button" class="btn btn-soft-cyan" style="min-height:22px;padding:0 7px;font-size:10px;" onclick="INICET_PIG.mergeDupPair('${aPid}','${aId}','${bPid}','${bId}')">Merge (Keep A)</button>
+                  <button type="button" class="btn btn-soft-cyan" style="min-height:22px;padding:0 7px;font-size:10px;" onclick="INICET_PIG.mergeDupPair('${bPid}','${bId}','${aPid}','${aId}')">Merge (Keep B)</button>
+                  <button type="button" class="btn" style="min-height:22px;padding:0 7px;font-size:10px;" onclick="INICET_PIG.appendDupNuance('${aPid}','${aId}','${bPid}','${bId}')">Append Nuance</button>
+                  <button type="button" class="btn" style="min-height:22px;padding:0 7px;font-size:10px;" onclick="INICET_PIG.dismissDupPair('${aPid}','${aId}','${bPid}','${bId}')">Not a Duplicate</button>
+                  <button type="button" class="btn btn-soft-amber" style="min-height:22px;padding:0 7px;font-size:10px;" onclick="INICET_PIG.flagDupAsConflict('${aPid}','${aId}','${bPid}','${bId}')">🚩 Flag as Conflict</button>
+                  <button type="button" class="btn btn-soft-rose" style="min-height:22px;padding:0 7px;font-size:10px;" onclick="INICET_PIG.removeDupPiece('${bPid}','${bId}')">🗑 Archive / Delete Extra</button>
+                </div>
+              </div>`;
+            }).join('')}
             ${report.total > 60 ? `<div class="card-sub">Showing first 60 of ${report.total} flagged pairs.</div>` : ''}
           </div>`}
     `;
     return report;
-  }
-
-  function removeDupPiece(puzzleId, pieceId) {
-    const active = typeof getActivePuzzle === 'function' ? getActivePuzzle() : (typeof root.getActivePuzzle === 'function' ? root.getActivePuzzle() : null);
-    if (active && active.id === puzzleId && typeof deletePuzzlePiece === 'function') {
-      deletePuzzlePiece(pieceId);
-    } else {
-      const list = (typeof root.INICET_FLOW?.getPuzzlesList === 'function' ? root.INICET_FLOW.getPuzzlesList() : null)
-        || (typeof puzzles !== 'undefined' && Array.isArray(puzzles) ? puzzles : []);
-      const p = list.find((x) => x.id === puzzleId);
-      if (!p || !Array.isArray(p.pieces)) return;
-      const idx = p.pieces.findIndex((x) => x.id === pieceId);
-      if (idx < 0) return;
-      p.pieces.splice(idx, 1);
-      if (typeof persistPuzzles === 'function') persistPuzzles();
-      if (root.INICET_STORAGE?.savePuzzles) root.INICET_STORAGE.savePuzzles(list).catch(() => {});
-      if (typeof renderActivePuzzle === 'function') renderActivePuzzle();
-      if (typeof showToast === 'function') showToast('Removed duplicate piece.');
-    }
-    runPuzzleDupCheck(lastDupScope);
   }
 
   root.INICET_PIG = Object.freeze({
@@ -629,9 +1128,22 @@
     checkRecallPipeline,
     checkFsrsPipeline,
     checkStorageBackupPipeline,
+    expandMedSynonyms,
+    renderWordDiffHtml,
     checkPuzzleDuplicates,
     runPuzzleDupCheck,
+    mergeDupPair,
+    appendDupNuance,
+    dismissDupPair,
+    resetDismissedPairs,
+    getDismissedPairs,
+    flagDupAsConflict,
+    undoLastDupAction,
+    removeAllExactDups,
     removeDupPiece,
+    getUnmatchedVaultImages,
+    linkUnmatchedImageToPiece,
+    unlinkImageFromPiece,
     runAll,
     runAndRender
   });

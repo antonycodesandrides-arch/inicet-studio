@@ -136,7 +136,7 @@
 
     .studio-tabs { flex-shrink: 0; display: flex; gap: 6px; padding: 8px 14px; background: rgba(9, 14, 26, 0.92); border-bottom: 1px solid var(--border-strong); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
     .studio-tabs::-webkit-scrollbar { display: none; }
-    .studio-tab { flex: 1 1 auto; min-width: 112px; min-height: 40px; padding: 6px 10px; border-radius: 10px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+    .studio-tab { flex: 1 1 auto; min-width: 76px; min-height: 38px; padding: 5px 7px; border-radius: 10px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
     .studio-tab:hover { background: var(--bg-hover); color: #fff; }
     .studio-tab.active { background: linear-gradient(135deg, #0891b2, #2563eb); border-color: #38bdf8; color: #fff; }
 
@@ -993,7 +993,7 @@
       <button type="button" id="zero-api-pill" class="api-pill ready" onclick="INICET_FLOW.openHitlPrompt()" title="No API key needed — uses external Gemini copy-paste prompts only">🔒 Zero-API · External AI</button>
       </div>
     <div class="header-right">
-      <a href="./debug.html" class="btn btn-soft-cyan" style="text-decoration:none;" title="Open Command Center & 49 Diagnostic Panels">⌘ Governance</a>
+      <button type="button" class="btn btn-soft-cyan" onclick="switchStudioTab('settings')" title="Open Settings, Daily Hours, Auto-Clock & Backup">⚙️ Settings</button>
       <div id="inicet-countdown-pill" class="pace-pill" title="INI-CET target date; tap to update" onclick="updateInicetExamDate()">🗓️ INI-CET: -- days</div>
     
       <select id="circadian-window-select" class="form-control" style="width:auto;min-height:32px;padding:0 8px;font-size:11px;font-weight:700;" onchange="setCircadianWindow(this.value)">
@@ -1094,6 +1094,7 @@
         <button type="button" id="stab-recall" class="studio-tab" title="Hidden-Puzzle Recall, Compare & FSRS Grade" onclick="switchStudioTab('recall')">🙈 4. Recall</button>
         <button type="button" id="stab-vault" class="studio-tab" title="Subject-Scoped Image Vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 5. Vault</button>
         <button type="button" id="stab-revision" class="studio-tab" title="May 2027 Dashboard, Weak-Piece Sprint & FSRS-6 Queue" onclick="switchStudioTab('revision')">📚 6. FSRS</button>
+        <button type="button" id="stab-settings" class="studio-tab" title="Daily Hours, Auto-Clock, Exam Date, Backup & Storage" onclick="switchStudioTab('settings')">⚙️ Settings</button>
       </nav>
       <div id="import-subtab-bar" class="import-subtab-bar" style="display:none!important;" role="tablist" aria-label="Import mode">
         <button type="button" id="imp-sub-json" class="imp-sub-btn active" onclick="INICET_FLOW.openImportMode('knowledge')">🧠 Text &amp; JSON Import (Prompt 1/2)</button>
@@ -1119,10 +1120,18 @@
           <div class="card-head">
             <div class="card-title">📥 Knowledge Source <span class="version-chip version-knowledge">V16.4.1</span></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v12-prompt1','Prompt 1 (Zero-Skip)')">📋 Copy Prompt 1 (Zero-Skip)</button>
-              <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v11-prompt2','Prompt 2 (Update/Review)')">📋 Copy Prompt 2 (Update/Review)</button>
+              <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt ? window.INICET_PROMPTS_MANIFEST.copyPrompt('p1') : v12CopyPrompt('v12-prompt1','Prompt 1 (Zero-Skip)')">📋 Copy Prompt 1 (Zero-Skip)</button>
             </div>
           </div>
+          <details id="patch-another-pdf-details" style="margin:6px 0 8px;padding:8px 10px;border:1px solid var(--c-amber-border);border-radius:10px;background:rgba(245,158,11,0.07);">
+            <summary style="cursor:pointer;font-size:12px;font-weight:800;color:#fde68a;">➕ Patch Another PDF (Same Subject)</summary>
+            <div class="card-sub" style="margin:6px 0 8px;">Download the compact Subject Schema Manifest JSON and attach it beside PDF #2 in your AI chat with Prompt 2. Optionally copy the Semantic Verdict micro-prompt for borderline review pairs.</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.downloadSubjectSchemaManifest?.(document.getElementById('v11-subject')?.value || 'Anatomy', { kb: v11KB, puzzles })">📥 Download Existing JSON Manifest</button>
+              <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt ? window.INICET_PROMPTS_MANIFEST.copyPrompt('p2') : v12CopyPrompt('v11-prompt2','Prompt 2 (Update/Review)')">📋 Copy Prompt 2 (Update/Review)</button>
+              <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt?.('verdict')">📋 Copy Semantic Verdict Prompt</button>
+            </div>
+          </details>
           <div class="card-sub">Import structured extraction from any AI or PDF workflow. Validate source coverage, reconcile facts across sources, then build consolidated notes and puzzle candidates. Existing Core V10 study data remains untouched. V12 preserves V11.2 canonical knowledge and export compatibility.</div>
           <div class="card-sub" style="margin-top:6px;color:var(--text-muted)">V16.5.0 · FSRS-6 hybrid scheduling · adapter contracts · vertical pipeline audit · two-stage PDF→JSON workflow · multi-source subject collections · multi-image topic linking · image-aware puzzle candidates · backward-compatible canonical storage</div>
           <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
@@ -1152,10 +1161,11 @@
           <div class="card-head">
             <div>
               <div class="card-title">📝 Structured Text / Markdown → Puzzle Builder</div>
-              <div class="card-sub">If Gemini gave you formatted text or Markdown instead of JSON, paste it here to parse directly into puzzle pieces (supports <code>CLASS/CUE/HINT/PATCH/IMG</code> lines, <code>Q:/A:</code> pairs, or bulleted facts).</div>
+              <div class="card-sub">Paste literal <code>- FACT: ... | CUE: ... | HINT: ... | PRI: A/B/C</code>, <code>- TRAP: ...</code>, or <code>- CLASS: ...</code> lines (non-<code>-</code> headings, tables, and MCQs are ignored cleanly).</div>
             </div>
+            <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;white-space:nowrap;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt?.('structured')">📋 Copy Puzzle-Builder Prompt</button>
           </div>
-          <textarea id="st-import-input" class="form-control" rows="6" placeholder="Example:&#10;- CLASS: Anatomy > Brachial Plexus | CUE: Erb point | HINT: Roots affected? | PATCH: C5-C6 upper trunk (waiter tip) | IMG: P04_I02&#10;- Q: Most common site of berry aneurysm? | A: ACom (Anterior Communicating Artery)"></textarea>
+          <textarea id="st-import-input" class="form-control" rows="6" placeholder="Example:&#10;- FACT: Erb point lesion involves C5-C6 upper trunk causing waiter-tip limb | CUE: Erb palsy roots | HINT: Which roots/trunk? | PRI: A&#10;- TRAP: Klumpke palsy affects C8-T1 lower trunk (claw hand), not C5-C6&#10;- CLASS: Brachial plexus injuries: Erb (C5-C6); Klumpke (C8-T1); Winged scapula (C5-C7)"></textarea>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
             <input id="st-import-title" class="form-control" style="flex:1;min-width:180px;margin-top:0;" placeholder="Subtopic / Puzzle title (optional — uses active subtopic if blank)" />
             <button type="button" class="btn btn-indigo" onclick="INICET_FLOW.parseStructuredTextToPuzzle()">🧩 Parse &amp; Add to Active Puzzle</button>
@@ -2012,6 +2022,7 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             <button type="button" id="vf-scope-all" class="btn" onclick="setVaultScope('all')">🌐 All 19 Subjects</button>
             <button type="button" id="vf-scope-unclassified" class="btn" onclick="setVaultScope('unclassified')">⚠️ Unclassified</button>
             <button type="button" id="vf-scope-unlinked" class="btn" onclick="setVaultScope('unlinked')">🔗 Unlinked</button>
+            <button type="button" id="vf-scope-unmatched" class="btn btn-soft-amber" onclick="setVaultScope('unmatched')">🧩 Unmatched</button>
             <span id="local-vault-heading" class="pill-mini pill-amber">0 saved</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;justify-content:flex-end;min-width:210px;">
@@ -2024,6 +2035,10 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
           <div class="card-sub">Single Source of Truth: every PDF image is stored once with Subject → Topic → Subtopic metadata. Edit its classification here, annotate with your <strong>iPad Pen</strong>, and use Go to Puzzle to open its linked recall piece. Unclassified images remain in their own review collection.</div>
           <div id="local-vault-grid" class="vault-grid"></div>
         </div>
+      </section>
+
+      <section id="pane-settings" class="tab-pane">
+        <div id="settings-pane-root"></div>
       </section>
     </main>
   </div>
@@ -2685,7 +2700,21 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
       personaMeta.verified5050 = !!document.getElementById('meta-5050-verified').checked;
       savePersonaMeta(); updateHeaderPills(); renderRevisionTab();
     }
-    function setCircadianWindow(bucket) { personaMeta.currentBucket = bucket || 'session::1_morning'; savePersonaMeta(); renderActivePuzzle(); }
+    function setCircadianWindow(bucket) {
+      const target = bucket || 'session::1_morning';
+      if (typeof window.INICET_APPLY_SESSION_WINDOW === 'function') {
+        window.INICET_APPLY_SESSION_WINDOW(target, { manual: true, source: 'header' });
+      } else {
+        personaMeta.currentBucket = target;
+        if (typeof sessionPlan !== 'undefined' && sessionPlan && typeof sessionPlan === 'object') sessionPlan.activeWindow = target;
+        savePersonaMeta();
+        if (typeof saveSessionPlan === 'function') saveSessionPlan();
+        renderActivePuzzle();
+      }
+      if (window.INICET_SETTINGS_CLOCK?.syncActiveSessionWindow) {
+        window.INICET_SETTINGS_CLOCK.syncActiveSessionWindow(target, { manual: true, source: 'header' });
+      }
+    }
         function ensureRevisionMeta(p) {
       if (!p.revisionMeta) p.revisionMeta = { revision_count:0, last_recall_pct:null, best_recall_pct:null, miss_streak:0, red_zone_locked:false, circadian_bucket:'session::1_morning', pinned_lmr:false };
       if (!p.block || !EXAM_BLOCKS[p.block]) p.block = getSubjectBlock(p.subject);
@@ -3042,7 +3071,7 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
       if (tab === 'pdf') tab = 'knowledge';
       if (tab === 'transcript') tab = 'recall';
       activeStudioTab = tab;
-      ['knowledge','library','pdf','transcript','puzzle','recall','revision','vault'].forEach(t => {
+      ['knowledge','library','pdf','transcript','puzzle','recall','revision','vault','settings'].forEach(t => {
         document.getElementById(`stab-${t}`)?.classList.toggle('active', t === tab);
         document.getElementById(`pane-${t}`)?.classList.toggle('active', t === tab);
       });
@@ -3058,6 +3087,7 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
         }
         if (tab === 'revision') renderRevisionTab();
         if (tab === 'vault') renderLocalImageVault();
+        if (tab === 'settings') window.INICET_SETTINGS_CLOCK?.renderSettingsPane?.('settings-pane-root');
       } catch (err) {
         console.error('switchStudioTab non-fatal error:', err);
       }
@@ -6574,11 +6604,12 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
 
     let vaultScopeMode = 'subject'; // 'subject' | 'all'
     function setVaultScope(mode) {
-      vaultScopeMode = ['all','unclassified','unlinked'].includes(mode) ? mode : 'subject';
+      vaultScopeMode = ['all','unclassified','unlinked','unmatched'].includes(mode) ? mode : 'subject';
       document.getElementById('vf-scope-subj')?.classList.toggle('btn-cyan', vaultScopeMode === 'subject');
       document.getElementById('vf-scope-all')?.classList.toggle('btn-cyan', vaultScopeMode === 'all');
       document.getElementById('vf-scope-unclassified')?.classList.toggle('btn-cyan', vaultScopeMode === 'unclassified');
       document.getElementById('vf-scope-unlinked')?.classList.toggle('btn-cyan', vaultScopeMode === 'unlinked');
+      document.getElementById('vf-scope-unmatched')?.classList.toggle('btn-cyan', vaultScopeMode === 'unmatched');
       renderLocalImageVault();
     }
 
@@ -6643,10 +6674,16 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       const curSubj = getActivePuzzle()?.subject || 'General Medicine';
       const q = (document.getElementById('vault-search-input')?.value || '').trim().toLowerCase();
 
+      const unmatchedSet = (() => {
+        if (vaultScopeMode !== 'unmatched') return null;
+        const rows = window.INICET_PIG?.getUnmatchedVaultImages ? window.INICET_PIG.getUnmatchedVaultImages(imageVaultIndex, puzzles) : imageVaultIndex.filter(m => findVaultImageLinks(m.imageId).length === 0);
+        return new Set((rows || []).map(x => String(x?.imageId || '')));
+      })();
       const filtered = imageVaultIndex.filter(meta => {
         if (vaultScopeMode === 'subject' && meta.subject !== curSubj) return false;
         if (vaultScopeMode === 'unclassified' && meta.subject !== 'Unclassified') return false;
         if (vaultScopeMode === 'unlinked' && findVaultImageLinks(meta.imageId).length > 0) return false;
+        if (vaultScopeMode === 'unmatched' && !unmatchedSet.has(String(meta.imageId || ''))) return false;
         const classFilter = document.getElementById('vault-taxonomy-filter')?.value || '';
         const isClassified = !!meta.subject && meta.subject !== 'Unclassified' && !!meta.topic && meta.topic !== 'Unclassified' && !!meta.subtopic && meta.subtopic !== 'Unclassified';
         if (classFilter === 'classified' && !isClassified) return false;
@@ -6657,7 +6694,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
 
       if (head) head.textContent = vaultScopeMode === 'subject'
         ? `${curSubj}: ${filtered.length} / ${imageVaultIndex.length} total`
-        : (vaultScopeMode === 'unclassified' ? `Unclassified: ${filtered.length} saved` : vaultScopeMode === 'unlinked' ? `Unlinked: ${filtered.length} saved` : `All 19 Subjects: ${filtered.length} saved`);
+        : (vaultScopeMode === 'unclassified' ? `Unclassified: ${filtered.length} saved` : vaultScopeMode === 'unlinked' ? `Unlinked: ${filtered.length} saved` : vaultScopeMode === 'unmatched' ? `Unmatched: ${filtered.length} awaiting link` : `All 19 Subjects: ${filtered.length} saved`);
       if (t1Sum) t1Sum.textContent = `🗂️ Image Vault: ${imageVaultIndex.length} saved (${imageVaultIndex.filter(x => x.subject === curSubj).length} in ${curSubj}) — live synced with puzzles.`;
       if (!grid) return;
 
@@ -6666,6 +6703,8 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
         return;
       }
       await openAppDB();
+      const activePuz = getActivePuzzle();
+      const activePiece = activePuz?.pieces?.[0] || null;
       const cards = [];
       for (const meta of filtered.slice(0, 48)) {
         const blob = await loadImageBlob(meta.imageId);
@@ -6673,8 +6712,9 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
         const url = blob ? (inkBlob ? await buildCompositedPreviewUrl(blob, inkBlob) : URL.createObjectURL(blob)) : '';
         if (url) activeIbqUrls.push(url);
         const refs = findVaultImageLinks(meta.imageId);
-        const refChips = refs.map(r => `<button type="button" class="vault-link-chip" onclick="jumpFromVaultToPuzzle('${escapeJsAttr(r.puzzleId)}')">🧩 ${escapeHTML(r.subtopic.slice(0, 22))} #${r.pieceNum}</button>`).join('');
+        const refChips = refs.map(r => `<button type="button" class="vault-link-chip" onclick="jumpFromVaultToPuzzle('${escapeJsAttr(r.puzzleId)}')">🧩 ${escapeHTML(String(r.subtopic || 'Puzzle').slice(0, 22))} #${r.pieceNum}</button>`).join('');
         const primaryRef = refs[0];
+        const primaryPieceId = primaryRef ? (puzzles.find(pz => pz.id === primaryRef.puzzleId)?.pieces?.[(primaryRef.pieceNum || 1) - 1]?.id || '') : '';
         cards.push(`
           <div class="vault-card">
             ${url ? `<img src="${url}" class="vault-thumb" alt="${escapeHTML(meta.name)}" title="Tap to annotate with iPad Pen" onclick="openIbqSketchModal('${escapeJsAttr(meta.imageId)}','${escapeJsAttr(meta.name)}')" />` : '<div class="vault-thumb" style="display:flex;align-items:center;justify-content:center;font-size:11px;color:#fda4af;">Blob missing</div>'}
@@ -6691,8 +6731,12 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
               <input class="form-control" style="padding:4px 6px;font-size:10px;margin-top:4px;" value="${escapeHTML(meta.imageType || 'Unspecified')}" placeholder="Image type" onchange="updateVaultImageField('${escapeJsAttr(meta.imageId)}','imageType',this.value)" />
             </details>
             ${refChips ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${refChips}</div>` : '<div style="font-size:9.5px;color:var(--text-muted);">Not linked to a puzzle yet.</div>'}
-            <div style="display:flex;gap:5px;">
-              ${primaryRef ? `<button type="button" class="btn btn-emerald" style="flex:1;min-height:24px;font-size:10px;" onclick="jumpFromVaultToPuzzle('${escapeJsAttr(primaryRef.puzzleId)}')">🧩 Go to Puzzle</button>` : `<button type="button" class="btn" style="flex:1;min-height:24px;font-size:10px;" disabled>Unlinked</button>`}
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              ${primaryRef
+                ? `<button type="button" class="btn btn-emerald" style="flex:1;min-height:24px;font-size:10px;" onclick="jumpFromVaultToPuzzle('${escapeJsAttr(primaryRef.puzzleId)}')">🧩 Go to Puzzle</button>${primaryPieceId ? `<button type="button" class="btn btn-soft-amber" style="min-height:24px;font-size:10px;padding:0 7px;" onclick="window.INICET_PIG?.unlinkImageFromPiece?.('${escapeJsAttr(meta.imageId)}','${escapeJsAttr(primaryRef.puzzleId)}','${escapeJsAttr(primaryPieceId)}');renderLocalImageVault();">Unlink</button>` : ''}`
+                : (activePuz && activePiece
+                  ? `<button type="button" class="btn btn-soft-amber" style="flex:1;min-height:24px;font-size:10px;" onclick="window.INICET_PIG?.linkUnmatchedImageToPiece?.('${escapeJsAttr(meta.imageId)}','${escapeJsAttr(activePuz.id)}','${escapeJsAttr(activePiece.id)}');renderLocalImageVault();">➕ Attach to Active Piece</button>`
+                  : `<button type="button" class="btn" style="flex:1;min-height:24px;font-size:10px;" disabled>Unlinked</button>`)}
               <button type="button" class="btn btn-soft-cyan" style="flex:1;min-height:24px;font-size:10px;" onclick="openIbqSketchModal('${escapeJsAttr(meta.imageId)}','${escapeJsAttr(meta.name)}')">✏️ Pen</button>
               <button type="button" class="btn" style="min-height:24px;font-size:10px;padding:0 7px;" onclick="promptReplaceVaultImage('${escapeJsAttr(meta.imageId)}')" title="Replace image file (keeps all puzzle links)">🔄 Replace</button>
               <button type="button" class="btn btn-soft-rose" style="min-height:24px;font-size:10px;padding:0 7px;" onclick="deleteVaultImage('${escapeJsAttr(meta.imageId)}')" title="Move to 7-Day Bin">🗑️</button>
@@ -9265,10 +9309,19 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       for(const f of v11Arrays(d.facts)){
         const incomingId=v11EntityId(f,'fact',sourceId);
         const mappedId=remapToExisting.get(String(incomingId))||incomingId;
-        const target=v11KB.facts.find(old=>old.id===mappedId)||v11KB.facts.find(old=>v11CanonicalFactMatch(f,old)?.kind==='EXACT_DUPLICATE');
+        let target=v11KB.facts.find(old=>old.id===mappedId)||v11KB.facts.find(old=>v11CanonicalFactMatch(f,old)?.kind==='EXACT_DUPLICATE');
+        if(!target && Array.isArray(f.canonicalMatchCandidates)){
+          const sameCand=f.canonicalMatchCandidates.find(m=>m&&String(m.verdict||m.matchType||'').toUpperCase()==='SAME_FACT'&&m.canonicalId);
+          if(sameCand) target=v11KB.facts.find(old=>String(old.id)===String(sameCand.canonicalId));
+        }
         if(!target)continue;
         const pages=v11Union(f.sourcePageIds,[f.sourcePageId||f.pageNumber]);
         target.sourcePageIds=v11Union(target.sourcePageIds,pages);
+        const inImgIds=v11Union(v11Union(f.linkedImageIds,f.imageIds),v11Union(f.imgIds,f.newImageIds));
+        const inTagIds=v11Union(f.sourceTagIds,f.newImageTagIds);
+        if(inImgIds.length){ target.imageIds=v11Union(target.imageIds,inImgIds); target.linkedImageIds=v11Union(target.linkedImageIds,inImgIds); }
+        if(inTagIds.length){ target.sourceTagIds=v11Union(target.sourceTagIds,inTagIds); target.imgIds=v11Union(target.imgIds,inTagIds); }
+        if(f.sourceTagId){ target.sourceTagIds=v11Union(target.sourceTagIds,[f.sourceTagId]); target.imgIds=v11Union(target.imgIds,[f.sourceTagId]); }
         for(const pg of pages){const occ=v11Occurrence(sourceId,target.id,pg);if(v11LinkOccurrence(target,occ))added.sourceOccurrences++;}
       }
       const findCanonicalEntity=(eid)=>['facts','knowledgeUnits','classifications','traps','bridges','images','puzzles'].map(k=>v11Arrays(v11KB[k]).find(x=>String(x?.id||'')===String(eid))).find(Boolean)||null;
@@ -9817,7 +9870,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       catch(e){const box=document.getElementById('v16-manifest-json');box.focus();box.select();showToast('Select and copy the manifest JSON manually.');}
     }
 
-    document.addEventListener('DOMContentLoaded',()=>{const p=document.getElementById('v11-prompt2');if(p)p.value=V11_PROMPT2;const p1=document.getElementById('v12-prompt1');if(p1)p1.value=V12_PROMPT1;v11RenderKB();});
+    document.addEventListener('DOMContentLoaded',()=>{const p=document.getElementById('v11-prompt2');if(p)p.value=window.INICET_PROMPTS_MANIFEST?.PROMPT_2_TEXT||V11_PROMPT2;const p1=document.getElementById('v12-prompt1');if(p1)p1.value=window.INICET_PROMPTS_MANIFEST?.PROMPT_1_TEXT||V12_PROMPT1;v11RenderKB();});
 
 
 /* V16.7 Core Engine, provenance graph and HITL/AI governance layer */
@@ -12705,6 +12758,27 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     if (!Array.isArray(p.pieces)) p.pieces = [];
     const vault = (() => { try { return typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex) ? imageVaultIndex : []; } catch { return []; } })();
 
+    if (root.INICET_PROMPTS_MANIFEST?.parseStructuredTextToPuzzleV2) {
+      const resV2 = root.INICET_PROMPTS_MANIFEST.parseStructuredTextToPuzzleV2(raw, { defaultPriority: 'B' });
+      const parsedV2 = (resV2?.pieces || []).map((pc, idx) => ({
+        ...pc,
+        id: `pc_${Date.now()}_${idx}`,
+        patchRecorded: false
+      }));
+      const existingSet = new Set(p.pieces.map(x => String(x.fact || '').trim().toLowerCase()));
+      const added = parsedV2.filter(x => x.fact && !existingSet.has(x.fact.toLowerCase()));
+      p.pieces.push(...added);
+      (typeof persistPuzzles === 'function' ? persistPuzzles : root.persistPuzzles)?.();
+      (typeof renderTaxonomyTree === 'function' ? renderTaxonomyTree : root.renderTaxonomyTree)?.();
+      (typeof renderActivePuzzle === 'function' ? renderActivePuzzle : root.renderActivePuzzle)?.();
+      renderFsrsQueue();
+      const skipN = (resV2?.skippedLines || []).length;
+      const chkN = (resV2?.checkFlags || []).length;
+      if (status) status.innerHTML = `<span style="color:#6ee7b7;font-weight:800;">✓ Added ${added.length} piece(s) to "${escapeHTML(p.subtopic)}" (${parsedV2.length - added.length} exact dup skipped · ${skipN} non-bullet/table/MCQ line(s) ignored${chkN ? ` · ${chkN} [CHECK] flag(s)` : ''}).</span>`;
+      (typeof showToast === 'function' ? showToast : root.showToast)?.(`Added ${added.length} piece(s) to Puzzle Builder!`);
+      return;
+    }
+
     const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const parsed = [];
     let pendingQ = '';
@@ -13182,6 +13256,8 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 <script src="./src/reader.js"></script>
 <script src="./src/fsrs-planner.js"></script>
 <script src="./src/pipeline-pig.js"></script>
+<script src="./src/settings-clock.js"></script>
+<script src="./src/prompts-manifest.js"></script>
 <script id="inicet-may2027-boot">
 (function(root){
   'use strict';
@@ -13191,8 +13267,38 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   root.INICET_READER_LOAD_IMG = (key) => { try { return typeof loadImageBlob === 'function' ? loadImageBlob(key) : Promise.resolve(null); } catch { return Promise.resolve(null); } };
   root.INICET_PIG_LOAD_AUDIO = (key) => { try { return typeof loadBlob === 'function' ? loadBlob(key) : Promise.resolve(null); } catch { return Promise.resolve(null); } };
   root.INICET_FLOW_PERSIST = () => { try { if (typeof persistPuzzles === 'function') persistPuzzles(); } catch {} };
+  root.INICET_APPLY_SESSION_WINDOW = (winKey, meta) => {
+    try {
+      if (!winKey) return;
+      if (typeof personaMeta !== 'undefined' && personaMeta && typeof personaMeta === 'object') {
+        personaMeta.currentBucket = winKey;
+        if (typeof savePersonaMeta === 'function') savePersonaMeta();
+      }
+      if (typeof sessionPlan !== 'undefined' && sessionPlan && typeof sessionPlan === 'object') {
+        sessionPlan.activeWindow = winKey;
+        if (typeof saveSessionPlan === 'function') saveSessionPlan();
+      }
+      if (typeof renderConductorBar === 'function') renderConductorBar();
+      if (typeof renderSessionBudgetBadge === 'function') renderSessionBudgetBadge();
+      if (typeof renderActivePuzzle === 'function') renderActivePuzzle();
+    } catch {}
+  };
 
   function bootMay2027() {
+    // Upgrade Prompt 1 & Prompt 2 textareas from src/prompts-manifest.js (3-layer semantic dedupe + Stage 1 gate)
+    if (root.INICET_PROMPTS_MANIFEST) {
+      const p1El = root.document.getElementById('v12-prompt1');
+      if (p1El && root.INICET_PROMPTS_MANIFEST.PROMPT_1_TEXT) p1El.value = root.INICET_PROMPTS_MANIFEST.PROMPT_1_TEXT;
+      const p2El = root.document.getElementById('v11-prompt2');
+      if (p2El && root.INICET_PROMPTS_MANIFEST.PROMPT_2_TEXT) p2El.value = root.INICET_PROMPTS_MANIFEST.PROMPT_2_TEXT;
+    }
+    // Start hidden background auto-session clock & render Settings pane once
+    try {
+      if (root.INICET_SETTINGS_CLOCK) {
+        root.INICET_SETTINGS_CLOCK.startClock();
+        root.INICET_SETTINGS_CLOCK.renderSettingsPane('settings-pane-root');
+      }
+    } catch {}
     // Hide duplicate Prompt 1/2 textarea cards (kept in DOM only as source text for top Copy buttons)
     ['v12-prompt1', 'v11-prompt2'].forEach(id => {
       const el = root.document.getElementById(id);

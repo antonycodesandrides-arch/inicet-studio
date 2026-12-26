@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inicet-studio-v16';
+const CACHE_NAME = 'inicet-studio-v17';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const CORE_ASSETS = [
   './src/reader.js',
   './src/fsrs-planner.js',
   './src/pipeline-pig.js',
+  './src/settings-clock.js',
+  './src/prompts-manifest.js',
   './vendor/pdfjs/pdf.min.js',
   './vendor/pdfjs/pdf.worker.min.js'
 ];

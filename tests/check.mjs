@@ -62,7 +62,7 @@ execFileSync(process.execPath, ['--check', path.join(root, 'data', 'v184-causal-
 // 2. Validate PWA assets, vendored pdf.js, and src/*.js modules
 JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 execFileSync(process.execPath, ['--check', path.join(root, 'sw.js')], { stdio: 'inherit' });
-for (const rel of ['vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'src/storage.js', 'src/reader.js', 'src/fsrs-planner.js', 'src/pipeline-pig.js']) {
+for (const rel of ['vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'src/storage.js', 'src/reader.js', 'src/fsrs-planner.js', 'src/pipeline-pig.js', 'src/settings-clock.js', 'src/prompts-manifest.js']) {
   const full = path.join(root, rel);
   if (!fs.existsSync(full)) {
     console.error(`FAIL: missing required file ${rel}`);
@@ -139,7 +139,7 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
 // 4. Strict Button Route & Cross-Pipeline Contract Matrix check
 {
   const idxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const modSrc = ['src/storage.js', 'src/reader.js', 'src/fsrs-planner.js', 'src/pipeline-pig.js']
+  const modSrc = ['src/storage.js', 'src/reader.js', 'src/fsrs-planner.js', 'src/pipeline-pig.js', 'src/settings-clock.js', 'src/prompts-manifest.js']
     .map((f) => fs.readFileSync(path.join(root, f), 'utf8'))
     .join('\n');
   const allCode = idxHtml + '\n' + modSrc;
@@ -249,9 +249,16 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
   if (!idxHtml.includes('mobile-sidebar-toggle')) {
     contractErrs.push('Mobile collapsible sidebar toggle missing');
   }
+  // 4j. Batches A+B+C (v17) wiring invariants
+  for (const needle of ['id="stab-settings"', 'id="pane-settings"', 'id="patch-another-pdf-details"', 'id="vf-scope-unmatched"', 'src="./src/settings-clock.js"', 'src="./src/prompts-manifest.js"', 'parseStructuredTextToPuzzleV2']) {
+    if (!idxHtml.includes(needle)) contractErrs.push(`v17 wiring missing: ${needle}`);
+  }
   const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v16'")) {
-    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v16');
+  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v17'")) {
+    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v17');
+  }
+  if (!swCode.includes("'./src/settings-clock.js'") || !swCode.includes("'./src/prompts-manifest.js'")) {
+    contractErrs.push('sw.js CORE_ASSETS must include ./src/settings-clock.js and ./src/prompts-manifest.js');
   }
 
   if (contractErrs.length) {
