@@ -1619,15 +1619,17 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
         <div class="card" style="border-color:var(--c-amber-border);">
           <div class="card-head">
             <div class="card-title" style="color:#fde68a;">🔊 Master Audio Playlist (100% Your Own Voice)</div>
-            <div style="display:flex;gap:7px;">
+            <div style="display:flex;gap:7px;flex-wrap:wrap;">
               <button type="button" class="btn btn-emerald" onclick="playMasterPlaylist()">▶ Play Master Audio</button>
               <button type="button" class="btn btn-soft-cyan" onclick="promotePatchesToPrimary()">⭐ Merge &amp; Promote Patches to Primary</button>
+              <button type="button" id="btn-check-puzzle-dups" class="btn btn-soft-amber" onclick="INICET_PIG.runPuzzleDupCheck('active')" title="Scan puzzle pieces for exact duplicates, overlapping facts, and cue collisions">🔍 Check Duplicates</button>
               <button type="button" class="btn" onclick="openAddCustomGapModal()">+ Add Piece</button>
             </div>
           </div>
           <audio id="master-audio-player" controls style="width:100%;height:34px;display:none;"></audio>
           <div id="playlist-clips" style="display:flex;flex-direction:column;gap:5px;"></div>
         </div>
+        <div id="puzzle-dup-report" class="card" style="display:none;border-color:var(--c-amber-border);"></div>
         <div id="primary-factcheck-banner" class="audit-banner" style="display:none;"></div>
         <div id="calibration-audit-banner" class="calib-flag" style="display:none;"></div>
         <div id="guided-skeleton-card" class="skeleton-card" style="display:none;"></div>
@@ -12584,6 +12586,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     rcPause,
     rcComplete,
     rcClear,
+    getPuzzlesList,
     setPieceGrade,
     syncRecallGate,
     previewSessionCaps,

@@ -279,6 +279,230 @@
     return report;
   }
 
+  // === Puzzle Duplicate & Overlap Scanner (Zero-API, single-pass indexed) ===
+  const normText = (s) => String(s ?? '').normalize('NFKC').toLowerCase()
+    .replace(/['’‘]/g, "'")
+    .replace(/[^\p{L}\p{N}%+./ -]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const STOP_WORDS = new Set(['the','and','for','with','from','that','this','are','was','were','have','has','had','not','but','into','over','under','when','what','which','while','where','then','than','also','most','more','less','very','can','may','only','its','their','been','being','used','cause','causes','common']);
+  const toTokens = (norm) => new Set(norm.split(' ').map((w) => w.replace(/^[./+-]+|[./+-]+$/g, '')).filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+  const jaccard = (a, b) => {
+    if (!a.size || !b.size) return 0;
+    let inter = 0;
+    for (const t of a) if (b.has(t)) inter++;
+    return inter / (a.size + b.size - inter);
+  };
+
+  function checkPuzzleDuplicates(puzzlesList, opts = {}) {
+    const scope = opts.scope === 'all' ? 'all' : 'active';
+    const activeId = opts.activePuzzleId || null;
+    const targets = scope === 'all'
+      ? (Array.isArray(puzzlesList) ? puzzlesList : [])
+      : (Array.isArray(puzzlesList) ? puzzlesList.filter((p) => p.id === activeId) : []);
+
+    const items = [];
+    for (const p of targets) {
+      for (const pc of (p.pieces || [])) {
+        const raw = String(pc.fact || pc.patchScript || pc.content || '').trim();
+        const norm = normText(raw);
+        const cueRaw = String(pc.cue || '').trim();
+        const cueNorm = normText(cueRaw);
+        items.push({
+          puzzleId: p.id,
+          puzzleLabel: `${p.subject || 'Subject'} › ${p.topic || 'Topic'} › ${p.subtopic || p.id}`,
+          pieceId: pc.id,
+          cue: cueRaw || '(no cue)',
+          cueNorm,
+          raw,
+          norm,
+          tokens: toTokens(norm)
+        });
+      }
+    }
+
+    const findings = [];
+    const seenPairs = new Set();
+    const pairKey = (a, b) => {
+      const x = `${a.puzzleId}::${a.pieceId}`;
+      const y = `${b.puzzleId}::${b.pieceId}`;
+      return x < y ? `${x}|${y}` : `${y}|${x}`;
+    };
+
+    // 1. Exact duplicate facts (O(N))
+    const exactMap = new Map();
+    for (const it of items) {
+      if (!it.norm) continue;
+      if (exactMap.has(it.norm)) {
+        const orig = exactMap.get(it.norm);
+        const pk = pairKey(orig, it);
+        if (!seenPairs.has(pk)) {
+          seenPairs.add(pk);
+          findings.push({ kind: 'EXACT_DUPLICATE', score: 1, shared: [], keep: orig, dup: it });
+        }
+      } else {
+        exactMap.set(it.norm, it);
+      }
+    }
+
+    // 2. Cue collisions (same normalized cue, non-exact fact)
+    const cueMap = new Map();
+    for (const it of items) {
+      if (!it.cueNorm || it.cueNorm.length < 3) continue;
+      if (cueMap.has(it.cueNorm)) {
+        const orig = cueMap.get(it.cueNorm);
+        const pk = pairKey(orig, it);
+        if (!seenPairs.has(pk)) {
+          seenPairs.add(pk);
+          const sc = jaccard(orig.tokens, it.tokens);
+          findings.push({ kind: 'CUE_COLLISION', score: sc, shared: [], keep: orig, dup: it });
+        }
+      } else {
+        cueMap.set(it.cueNorm, it);
+      }
+    }
+
+    // 3. Semantic / token overlap via inverted index (threshold >= 0.55)
+    const tokenIndex = new Map();
+    for (let i = 0; i < items.length; i++) {
+      for (const tok of items[i].tokens) {
+        let bucket = tokenIndex.get(tok);
+        if (!bucket) { bucket = []; tokenIndex.set(tok, bucket); }
+        bucket.push(i);
+      }
+    }
+    const maxBucket = Math.max(30, Math.floor(items.length * 0.25));
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      if (a.tokens.size < 2) continue;
+      const hits = new Map();
+      for (const tok of a.tokens) {
+        const bucket = tokenIndex.get(tok);
+        if (!bucket || bucket.length > maxBucket) continue;
+        for (const j of bucket) {
+          if (j <= i) continue;
+          hits.set(j, (hits.get(j) || 0) + 1);
+        }
+      }
+      for (const [j, sharedCount] of hits.entries()) {
+        if (sharedCount < 2) continue;
+        const b = items[j];
+        const pk = pairKey(a, b);
+        if (seenPairs.has(pk)) continue;
+        const sc = jaccard(a.tokens, b.tokens);
+        if (sc >= 0.55) {
+          seenPairs.add(pk);
+          const shared = [...a.tokens].filter((t) => b.tokens.has(t)).slice(0, 6);
+          findings.push({
+            kind: sc >= 0.75 ? 'HIGH_OVERLAP' : 'POSSIBLE_OVERLAP',
+            score: sc,
+            shared,
+            keep: a,
+            dup: b
+          });
+        }
+      }
+    }
+
+    findings.sort((x, y) => {
+      const rank = { EXACT_DUPLICATE: 0, HIGH_OVERLAP: 1, CUE_COLLISION: 2, POSSIBLE_OVERLAP: 3 };
+      return (rank[x.kind] - rank[y.kind]) || (y.score - x.score);
+    });
+
+    const exact = findings.filter((f) => f.kind === 'EXACT_DUPLICATE').length;
+    const overlaps = findings.filter((f) => f.kind === 'HIGH_OVERLAP' || f.kind === 'POSSIBLE_OVERLAP').length;
+    const cueCollisions = findings.filter((f) => f.kind === 'CUE_COLLISION').length;
+    return {
+      scope,
+      scannedPuzzles: targets.length,
+      scannedPieces: items.length,
+      exact,
+      overlaps,
+      cueCollisions,
+      total: findings.length,
+      findings
+    };
+  }
+
+  let lastDupScope = 'active';
+  function runPuzzleDupCheck(scope = lastDupScope, hostId = 'puzzle-dup-report') {
+    lastDupScope = scope === 'all' ? 'all' : 'active';
+    const host = root.document?.getElementById(hostId);
+    const list = (typeof root.INICET_FLOW?.getPuzzlesList === 'function' ? root.INICET_FLOW.getPuzzlesList() : null)
+      || (typeof puzzles !== 'undefined' && Array.isArray(puzzles) ? puzzles : []);
+    const active = typeof getActivePuzzle === 'function' ? getActivePuzzle() : (typeof root.getActivePuzzle === 'function' ? root.getActivePuzzle() : null);
+    const report = checkPuzzleDuplicates(list, { scope: lastDupScope, activePuzzleId: active?.id || null });
+    if (!host) return report;
+    host.style.display = 'block';
+    const badgeCls = report.exact ? 'pill-rose' : (report.overlaps || report.cueCollisions) ? 'pill-amber' : 'pill-done';
+    const labelOf = (k) => k === 'EXACT_DUPLICATE' ? 'EXACT DUP' : k === 'HIGH_OVERLAP' ? 'HIGH OVERLAP' : k === 'CUE_COLLISION' ? 'SAME CUE' : 'OVERLAP';
+    const clsOf = (k) => k === 'EXACT_DUPLICATE' ? 'pill-rose' : k === 'HIGH_OVERLAP' ? 'pill-amber' : 'pill-patch';
+    host.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <strong style="font-size:12.5px;color:#f8fafc;">🔍 Puzzle Duplicate &amp; Overlap Check</strong>
+          <span class="pill-mini ${badgeCls}">${report.total ? `${report.total} flagged` : 'Clean ✓'}</span>
+          <span class="pill-mini pill-rose">Exact: ${report.exact}</span>
+          <span class="pill-mini pill-amber">Overlap: ${report.overlaps}</span>
+          <span class="pill-mini pill-patch">Same Cue: ${report.cueCollisions}</span>
+          <span class="pill-mini pill-empty">${report.scannedPieces} pcs · ${report.scannedPuzzles} puzzle(s)</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button type="button" class="btn ${lastDupScope === 'active' ? 'btn-soft-cyan' : ''}" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.runPuzzleDupCheck('active')">This Puzzle</button>
+          <button type="button" class="btn ${lastDupScope === 'all' ? 'btn-soft-cyan' : ''}" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.runPuzzleDupCheck('all')">All Puzzles</button>
+          <button type="button" class="btn" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="document.getElementById('${esc(hostId)}').style.display='none'">Hide</button>
+        </div>
+      </div>
+      ${report.total === 0
+        ? `<div class="card-sub" style="color:#6ee7b7;">✅ No duplicate pieces, overlapping facts (≥55% similarity), or cue collisions found in ${lastDupScope === 'all' ? 'any puzzle' : 'this puzzle'}.</div>`
+        : `<div style="display:grid;gap:7px;max-height:360px;overflow-y:auto;">
+            ${report.findings.slice(0, 60).map((f) => `
+              <div class="staging-row" style="flex-direction:column;align-items:stretch;gap:5px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <span class="pill-mini ${clsOf(f.kind)}">${labelOf(f.kind)}</span>
+                    <span style="font-size:10.5px;color:#cbd5e1;">${Math.round(f.score * 100)}% similarity${f.shared.length ? ` · shared: ${esc(f.shared.join(', '))}` : ''}</span>
+                  </div>
+                  <button type="button" class="btn btn-soft-rose" style="min-height:22px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.removeDupPiece('${esc(f.dup.puzzleId)}','${esc(f.dup.pieceId)}')">🗑 Remove Duplicate</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;font-size:11px;">
+                  <div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.3);border-radius:6px;padding:5px 7px;">
+                    <div style="font-size:9.5px;color:#6ee7b7;font-weight:800;">KEEP · ${esc(f.keep.cue)}${lastDupScope === 'all' ? ` (${esc(f.keep.puzzleLabel)})` : ''}</div>
+                    <div style="color:#e2e8f0;margin-top:2px;">${esc((f.keep.raw || '').slice(0, 180))}</div>
+                  </div>
+                  <div style="background:rgba(244,63,94,0.08);border:1px solid rgba(244,63,94,0.3);border-radius:6px;padding:5px 7px;">
+                    <div style="font-size:9.5px;color:#fda4af;font-weight:800;">COPY · ${esc(f.dup.cue)}${lastDupScope === 'all' ? ` (${esc(f.dup.puzzleLabel)})` : ''}</div>
+                    <div style="color:#e2e8f0;margin-top:2px;">${esc((f.dup.raw || '').slice(0, 180))}</div>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+            ${report.total > 60 ? `<div class="card-sub">Showing first 60 of ${report.total} flagged pairs.</div>` : ''}
+          </div>`}
+    `;
+    return report;
+  }
+
+  function removeDupPiece(puzzleId, pieceId) {
+    const active = typeof getActivePuzzle === 'function' ? getActivePuzzle() : (typeof root.getActivePuzzle === 'function' ? root.getActivePuzzle() : null);
+    if (active && active.id === puzzleId && typeof deletePuzzlePiece === 'function') {
+      deletePuzzlePiece(pieceId);
+    } else {
+      const list = (typeof root.INICET_FLOW?.getPuzzlesList === 'function' ? root.INICET_FLOW.getPuzzlesList() : null)
+        || (typeof puzzles !== 'undefined' && Array.isArray(puzzles) ? puzzles : []);
+      const p = list.find((x) => x.id === puzzleId);
+      if (!p || !Array.isArray(p.pieces)) return;
+      const idx = p.pieces.findIndex((x) => x.id === pieceId);
+      if (idx < 0) return;
+      p.pieces.splice(idx, 1);
+      if (typeof persistPuzzles === 'function') persistPuzzles();
+      if (root.INICET_STORAGE?.savePuzzles) root.INICET_STORAGE.savePuzzles(list).catch(() => {});
+      if (typeof renderActivePuzzle === 'function') renderActivePuzzle();
+      if (typeof showToast === 'function') showToast('Removed duplicate piece.');
+    }
+    runPuzzleDupCheck(lastDupScope);
+  }
+
   root.INICET_PIG = Object.freeze({
     checkKnowledgePipeline,
     checkImagePipeline,
@@ -286,6 +510,9 @@
     checkRecallPipeline,
     checkFsrsPipeline,
     checkStorageBackupPipeline,
+    checkPuzzleDuplicates,
+    runPuzzleDupCheck,
+    removeDupPiece,
     runAll,
     runAndRender
   });

@@ -120,6 +120,22 @@ if (kp.status !== 'PASS' || fp.status !== 'PASS' || fpBad.status !== 'FAIL') {
   console.log('PASS: Smart Pig pipeline integrity unit tests passed');
 }
 
+const dupRes = pigSandbox.INICET_PIG.checkPuzzleDuplicates([
+  { id: 'P1', subject: 'Med', topic: 'Neuro', subtopic: 'SAH', pieces: [
+    { id: 'a', cue: 'MC aneurysm', fact: 'ACom berry aneurysm ruptures most commonly in subarachnoid hemorrhage.' },
+    { id: 'b', cue: 'Exact copy', fact: 'ACom berry aneurysm ruptures most commonly in subarachnoid hemorrhage.' },
+    { id: 'c', cue: 'Overlap', fact: 'ACom berry aneurysm ruptures in subarachnoid hemorrhage with thunderclap headache.' },
+    { id: 'd', cue: 'MC aneurysm', fact: 'PCom aneurysm causes third nerve palsy with blown pupil.' },
+    { id: 'e', cue: 'Unique', fact: 'Normal pressure hydrocephalus presents with wet wobbly wacky triad.' }
+  ]}
+], { scope: 'active', activePuzzleId: 'P1' });
+if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
+  console.error('FAIL: Puzzle duplicate checker unit test failed', dupRes);
+  failures++;
+} else {
+  console.log(`PASS: Puzzle duplicate/overlap scanner unit test passed (exact=${dupRes.exact}, overlaps=${dupRes.overlaps}, sameCue=${dupRes.cueCollisions})`);
+}
+
 // 4. Strict Button Route & Cross-Pipeline Contract Matrix check
 {
   const idxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
