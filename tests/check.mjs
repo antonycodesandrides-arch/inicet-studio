@@ -254,8 +254,8 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
     if (!idxHtml.includes(needle)) contractErrs.push(`v18 wiring missing: ${needle}`);
   }
   const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v20'")) {
-    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v20');
+  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v21'")) {
+    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v21');
   }
   if (!swCode.includes("'./src/settings-clock.js'") || !swCode.includes("'./src/prompts-manifest.js'")) {
     contractErrs.push('sw.js CORE_ASSETS must include ./src/settings-clock.js and ./src/prompts-manifest.js');

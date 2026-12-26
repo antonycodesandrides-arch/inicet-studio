@@ -19,7 +19,14 @@
 
   function getExamDate() {
     const inp = root.document?.getElementById('inicet-exam-date');
-    return (inp && /^\d{4}-\d{2}-\d{2}$/.test(inp.value)) ? inp.value : DEFAULT_EXAM_DATE;
+    if (inp && /^\d{4}-\d{2}-\d{2}$/.test(inp.value)) return inp.value;
+    try {
+      const ls = localStorage.getItem('inicet_exam_date_v10');
+      if (ls && /^\d{4}-\d{2}-\d{2}$/.test(ls)) return ls;
+    } catch {}
+    const gd = root.goalCfg?.targetDate;
+    if (gd && /^\d{4}-\d{2}-\d{2}$/.test(gd)) return gd;
+    return DEFAULT_EXAM_DATE;
   }
 
   function getDaysToExam() {

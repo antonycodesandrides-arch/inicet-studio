@@ -53,12 +53,15 @@
     /* Compact checkbox & IBQ label fix (also normalizes FSRS topic-list checkboxes) */
     input[type="checkbox"] { width: auto !important; flex: 0 0 auto !important; margin: 0 !important; accent-color: #22d3ee; cursor: pointer; }
     .ibq-check-label { display: inline-flex; align-items: center; gap: 8px; width: fit-content; white-space: nowrap; font-size: 11.5px; font-weight: 700; color: #e2e8f0; cursor: pointer; }
-    .inicet-date-fields { display: grid !important; grid-template-columns: 1.5fr 1fr; gap: 14px; align-items: end; }
-    .inicet-date-fields > div { min-width: 0; }
-    .inicet-date-fields label { display: block; font-size: 11px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; white-space: nowrap; }
-    .inicet-hours-wrap { position: relative; display: flex; align-items: center; }
-    .inicet-hours-wrap input { padding-right: 54px !important; width: 100%; }
-    .inicet-hours-wrap .hrs-suffix { position: absolute; right: 10px; font-size: 11px; color: #94a3b8; pointer-events: none; font-weight: 600; }
+    .inicet-date-fields { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end; width: 100%; }
+    @media (max-width: 700px) { .inicet-date-fields { grid-template-columns: 1fr; } }
+    .inicet-date-fields > div { min-width: 0; width: 100%; }
+    .inicet-date-fields label { display: block; font-size: 11px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .inicet-date-fields input[type="date"], .inicet-hours-wrap { width: 100%; max-width: 100%; min-width: 0; height: 42px; box-sizing: border-box; overflow: hidden; }
+    .inicet-date-fields input[type="date"] { -webkit-appearance: none; appearance: none; display: block; text-align: left; padding: 0 12px; line-height: 40px; }
+    .inicet-hours-wrap { position: relative; display: flex; align-items: center; justify-content: space-between; border-radius: 10px; }
+    .inicet-hours-wrap input { flex: 1 1 auto; width: 100%; min-width: 0; height: 42px; box-sizing: border-box; padding-right: 54px !important; }
+    .inicet-hours-wrap .hrs-suffix { position: absolute; right: 12px; font-size: 11px; color: #94a3b8; pointer-events: none; font-weight: 600; white-space: nowrap; }
     .piece-img-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
     .piece-img-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 7px; background: rgba(15,23,42,.9); border: 1px solid rgba(34,211,238,.35); font-size: 10.5px; color: #cbd5e1; }
     .piece-img-chip img { width: 26px; height: 26px; object-fit: cover; border-radius: 4px; cursor: zoom-in; }
@@ -183,11 +186,7 @@
     .card-sub { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
     /* Exam timeline fields: stack on all widths to prevent Safari/iPad grid overflow. */
-    .inicet-date-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; min-width: 0; align-items: start; }
-    @media (min-width: 900px) { .inicet-date-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .inicet-date-fields > div { min-width: 0; width: 100%; }
-    .inicet-date-fields label { display: block; margin-bottom: 6px; line-height: 1.35; }
-    .inicet-date-fields input { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+    /* .inicet-date-fields unified in header CSS */
     #inicet-phase-timeline { min-width: 0; width: 100%; overflow-wrap: anywhere; }
 
     .pdf-dropzone { border: 2px dashed var(--c-indigo-border); border-radius: 14px; padding: 20px; text-align: center; background: rgba(79, 70, 229, 0.08); display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; }
@@ -235,6 +234,10 @@
     .piece-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .piece-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .piece-num { font-size: 10.5px; font-weight: 900; padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); }
+    .piece-drag-handle { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(148,163,184,0.3); color: #94a3b8; font-size: 12px; line-height: 1; display: inline-flex; align-items: center; }
+    .piece-drag-handle:active { cursor: grabbing; color: #f8fafc; border-color: var(--c-cyan-border); }
+    .puzzle-piece.is-dragging { opacity: 0.55; outline: 2px dashed var(--c-cyan-border); }
+    .puzzle-piece.drag-over { outline: 2px solid #22d3ee; }
     .origin-tag { font-size: 9.5px; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 5px; }
     .origin-tag.spoken { background: var(--c-amber-bg); color: #fcd34d; border: 1px solid var(--c-amber-border); }
     .origin-tag.pdf { background: var(--c-indigo-bg); color: #c7d2fe; border: 1px solid var(--c-indigo-border); }
@@ -1228,7 +1231,10 @@
           <div id="v11-storage-health" class="card-sub" role="status" aria-live="polite" style="padding:10px;border:1px solid var(--border-strong);border-radius:10px;white-space:pre-wrap;"></div>
           <div id="v11-kb-summary" class="card-sub"></div>
           <div id="v11-kb-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-          <div class="card-title" style="margin-top:14px;">🧾 Review Queue <span id="v11-review-count" class="version-chip">0</span></div>
+          <div class="card-title" style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span>🧾 Review Queue <span id="v11-review-count" class="version-chip">0</span></span>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#cbd5e1;margin-left:auto;width:fit-content;white-space:nowrap;cursor:pointer;"><input id="v11-unresolved-only" type="checkbox" checked style="width:auto;flex:0 0 auto;margin:0;" onchange="v11RenderKB()"> Unresolved only</label>
+          </div>
           <div id="v11-review-list" style="display:flex;flex-direction:column;gap:8px;"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
             <button type="button" class="btn btn-indigo" onclick="(async()=>{const r=await v11BuildPuzzleCandidates();if(r?.status==='BLOCKED_ADAPTER_APPROVAL')return;INICET_FLOW.syncCandidatesToPuzzles();})()" title="Builds puzzle candidates from validated KB and sends new ones to 3. Puzzle (never overwrites existing puzzles, patches, or FSRS history)">🧩 Build Puzzles from KB</button>
@@ -1989,16 +1995,22 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
                 </select>
               </div>
             </div>
-            <div class="card" style="margin-top:12px;">
-              <div class="card-title">🎯 INI-CET 2027 Exam Timeline</div>
-              <div class="inicet-date-fields">
-                <div><label for="inicet-exam-date">Target exam date (tentative)</label><input id="inicet-exam-date" class="form-control" type="date" value="2027-05-22" onchange="saveInicetExamDate(this.value)"></div>
-                <div><label for="inicet-study-hours">Available study hours/day</label><div class="inicet-hours-wrap"><input id="inicet-study-hours" class="form-control" type="number" min="1" max="16" step="0.5" value="8" onchange="saveInicetStudyHours(this.value)"><span class="hrs-suffix">hrs/day</span></div></div>
-              </div>
-              <div id="inicet-phase-timeline" style="margin-top:10px;"></div>
-              <button type="button" class="btn btn-soft-cyan" style="margin-top:8px;" onclick="recalculateInicetPlan()">↻ Recalculate timeline</button>
-            </div>
             <div id="pace-results-box"></div>
+          </div>
+        </div>
+
+        <div id="panel-timeline" class="collapsible-panel">
+          <div class="collapsible-head" onclick="toggleCollapsiblePanel('panel-timeline')">
+            <div style="font-size:13px;font-weight:800;">🎯 INI-CET 2027 Exam Timeline</div>
+            <span id="panel-timeline-caret" style="font-size:12px;color:#67e8f9;">▾ Collapse</span>
+          </div>
+          <div class="collapsible-body">
+            <div class="inicet-date-fields">
+              <div><label for="inicet-exam-date">Target exam date (tentative)</label><input id="inicet-exam-date" class="form-control" type="date" value="2027-05-22" onchange="saveInicetExamDate(this.value)"></div>
+              <div><label for="inicet-study-hours">Available study hours/day</label><div class="inicet-hours-wrap"><input id="inicet-study-hours" class="form-control" type="number" min="1" max="16" step="0.5" value="8" onchange="saveInicetStudyHours(this.value)"><span class="hrs-suffix">hrs/day</span></div></div>
+            </div>
+            <div id="inicet-phase-timeline" style="margin-top:10px;"></div>
+            <button type="button" class="btn btn-soft-cyan" style="margin-top:8px;" onclick="recalculateInicetPlan()">↻ Recalculate timeline</button>
           </div>
         </div>
 
@@ -3001,7 +3013,7 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
     function toggleHighYieldOnly() { hyFilter.onlyStarred = !hyFilter.onlyStarred; updateHeaderPills(); renderTaxonomyTree(); if (activeStudioTab === 'revision') renderRevisionTab(); showToast(hyFilter.onlyStarred ? `Showing ★${hyFilter.minStars}+ High-Yield topics.` : 'Showing all 19 subjects.'); }
     function setHighYieldMinStars(v) { hyFilter.minStars = Math.min(3, Math.max(1, +v || 1)); updateHeaderPills(); renderTaxonomyTree(); if (activeStudioTab === 'revision') renderRevisionTab(); }
     function setActiveSubtopicStars(n) { const p = getActivePuzzle(); if (!p) return; p.stars = p.stars === n ? 0 : Math.min(3, Math.max(0, +n || 0)); persistPuzzles(); updateHeaderPills(); renderTaxonomyTree(); renderActivePuzzle(); if (activeStudioTab === 'revision') renderRevisionTab(); }
-    function updateGoalFromInputs() { goalCfg.targetDays = Math.max(1, Math.round(+document.getElementById('goal-days').value || 1)); goalCfg.targetDate = addGoalDays(goalLocalDateKey(), goalCfg.targetDays); goalCfg.hoursPerDay = Math.max(0.5, +document.getElementById('goal-hours').value || 1); goalCfg.criterion = document.getElementById('goal-criterion').value === 'primary' ? 'primary' : 'revision70'; saveGoalCfg(); updateHeaderPills(); renderRevisionTab(); }
+    function updateGoalFromInputs() { goalCfg.targetDays = Math.max(1, Math.round(+document.getElementById('goal-days').value || 1)); goalCfg.targetDate = addGoalDays(goalLocalDateKey(), goalCfg.targetDays); goalCfg.hoursPerDay = Math.max(0.5, +document.getElementById('goal-hours').value || 1); goalCfg.criterion = document.getElementById('goal-criterion').value === 'primary' ? 'primary' : 'revision70'; try { localStorage.setItem(INICET_DATE_KEY_V10, goalCfg.targetDate); localStorage.setItem(INICET_HOURS_KEY_V10, String(goalCfg.hoursPerDay)); } catch {} const te = document.getElementById('inicet-exam-date'); if (te) te.value = goalCfg.targetDate; const he = document.getElementById('inicet-study-hours'); if (he) he.value = goalCfg.hoursPerDay; saveGoalCfg(); updateHeaderPills(); renderRevisionTab(); if (typeof renderInicetExamTimeline === 'function') renderInicetExamTimeline(); window.INICET_FSRS_PLANNER?.renderDashboard?.(); }
     function selectRevisionTimerMode(mode, buf) { if (isRecordingStudio) return showToast('Stop recording first.'); if (studySession.mode === 'sloppy' && mode === 'general') return showToast('Sloppy Mode enforces timers.'); studySession.revTimerMode = mode; if (mode === 'timed') studySession.revBufferSec = buf || 60; updateTimerModeUI(); }
 
     function updateTimerModeUI() {
@@ -3249,20 +3261,104 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
       renderBatch3Panels(p);
     }
 
+    const LS_PIECE_ORDER_KEY = 'inicet_puzzle_piece_order_v1';
+    function loadPieceOrderMap() {
+      try { const raw = localStorage.getItem(LS_PIECE_ORDER_KEY); const o = raw ? JSON.parse(raw) : {}; return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; } catch { return {}; }
+    }
+    function savePieceOrderMap(map) {
+      try { localStorage.setItem(LS_PIECE_ORDER_KEY, JSON.stringify(map || {})); } catch {}
+    }
+    function syncAndApplyPieceOrder(p, persistOrder = true) {
+      if (!p || !Array.isArray(p.pieces)) return;
+      const map = loadPieceOrderMap();
+      const saved = Array.isArray(map[p.id]) ? map[p.id].map(String) : null;
+      if (saved && saved.length) {
+        const byId = new Map(p.pieces.map(pc => [String(pc.id), pc]));
+        const ordered = [];
+        for (const id of saved) { const hit = byId.get(id); if (hit) { ordered.push(hit); byId.delete(id); } }
+        for (const rest of byId.values()) ordered.push(rest);
+        p.pieces = ordered;
+      }
+      p.pieces.forEach((pc, idx) => { pc.orderIndex = idx + 1; });
+      if (persistOrder) {
+        const ids = p.pieces.map(pc => String(pc.id));
+        if (!saved || saved.length !== ids.length || saved.some((id, i) => id !== ids[i])) {
+          map[p.id] = ids;
+          savePieceOrderMap(map);
+        }
+      }
+    }
+    function movePuzzlePieceToIndex(fromIdx, toIdx) {
+      const p = getActivePuzzle(); if (!p || !Array.isArray(p.pieces)) return;
+      const len = p.pieces.length;
+      if (fromIdx < 0 || fromIdx >= len || toIdx < 0 || toIdx >= len || fromIdx === toIdx) return;
+      const [moved] = p.pieces.splice(fromIdx, 1);
+      p.pieces.splice(toIdx, 0, moved);
+      p.pieces.forEach((pc, idx) => { pc.orderIndex = idx + 1; });
+      const map = loadPieceOrderMap(); map[p.id] = p.pieces.map(pc => String(pc.id)); savePieceOrderMap(map);
+      if (p.revisionAudit) normalizeAuditAndScore(p);
+      persistPuzzles(); rebuildSocraticQueue(p); renderActivePuzzle();
+    }
+    function movePuzzlePiece(pieceId, delta) {
+      const p = getActivePuzzle(); if (!p || !Array.isArray(p.pieces)) return;
+      const fromIdx = p.pieces.findIndex(pc => String(pc.id) === String(pieceId));
+      if (fromIdx < 0) return;
+      movePuzzlePieceToIndex(fromIdx, fromIdx + delta);
+    }
+    function startPieceDrag(ev, fromIdx) {
+      if (ev.button !== undefined && ev.button !== 0 && ev.pointerType === 'mouse') return;
+      ev.preventDefault();
+      const chain = document.getElementById('puzzle-chain');
+      if (!chain) return;
+      const cards = () => Array.from(chain.querySelectorAll('.puzzle-piece[data-piece-idx]'));
+      const srcEl = chain.querySelector(`.puzzle-piece[data-piece-idx="${fromIdx}"]`);
+      if (!srcEl) return;
+      srcEl.classList.add('is-dragging');
+      let targetIdx = fromIdx;
+      const clearOver = () => cards().forEach(el => el.classList.remove('drag-over'));
+      const onMove = (e) => {
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.puzzle-piece[data-piece-idx]');
+        clearOver();
+        if (hit && chain.contains(hit)) {
+          targetIdx = Number(hit.getAttribute('data-piece-idx'));
+          if (targetIdx !== fromIdx) hit.classList.add('drag-over');
+        }
+      };
+      const cleanup = () => {
+        srcEl.classList.remove('is-dragging');
+        clearOver();
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      };
+      const onUp = () => {
+        const dest = targetIdx;
+        cleanup();
+        if (Number.isInteger(dest) && dest !== fromIdx) movePuzzlePieceToIndex(fromIdx, dest);
+      };
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    }
+
     function renderPuzzleTab(p) {
+      syncAndApplyPieceOrder(p);
       const fc = document.getElementById('primary-factcheck-banner');
       if (p.primaryAudit?.summary) { fc.style.display='block'; fc.className=`audit-banner ${p.primaryAudit.isAccurate?'ok':'warn'}`; fc.innerHTML=`<strong>Primary Fact-Check:</strong> ${escapeHTML(p.primaryAudit.summary)}`; }
       else fc.style.display='none';
       document.getElementById('puzzle-chain').innerHTML = p.pieces.length ? p.pieces.map((pc, i) => `
         ${i>0?'<div class="puzzle-connector"><div class="conn-line"></div><span>Leads to →</span></div>':''}
-        <div class="puzzle-piece origin-${pc.origin}">
+        <div class="puzzle-piece origin-${pc.origin}" data-piece-idx="${i}" data-piece-id="${escapeHTML(pc.id)}">
           <div class="piece-top">
             <div class="piece-badges">
+              <span class="piece-drag-handle" title="Drag to reorder" onpointerdown="startPieceDrag(event, ${i})">⋮⋮</span>
               <span class="piece-num">#${i+1}</span>
               <span class="origin-tag ${pc.origin}">${pc.origin}</span>
               ${pc.isVisual ? `<span class="ibq-badge">🩻 IBQ${pc.visualNote ? ': ' + escapeHTML(pc.visualNote) : ''}</span>` : ''}
             </div>
-            <div style="display:flex;gap:5px;">
+            <div style="display:flex;gap:4px;">
+              <button type="button" class="btn" title="Move up" style="min-height:24px;padding:0 6px;font-size:11px;" ${i===0?'disabled':''} onclick="movePuzzlePiece('${escapeJsAttr(pc.id)}',-1)">↑</button>
+              <button type="button" class="btn" title="Move down" style="min-height:24px;padding:0 6px;font-size:11px;" ${i===p.pieces.length-1?'disabled':''} onclick="movePuzzlePiece('${escapeJsAttr(pc.id)}',1)">↓</button>
               <button type="button" class="btn" style="min-height:24px;padding:0 7px;font-size:10px;" onclick="toggleInlinePieceEdit('${escapeJsAttr(pc.id)}')">✎</button>
               <button type="button" class="btn" style="min-height:24px;padding:0 7px;font-size:10px;" onclick="deletePuzzlePiece('${escapeJsAttr(pc.id)}')">✕</button>
             </div>
@@ -3936,6 +4032,7 @@ function normTaxonomyKey(subject, topic, subtopic) {
         blobKeys
       });
       if (p.revisionAudit) normalizeAuditAndScore(p);
+      syncAndApplyPieceOrder(p);
       persistPuzzles(); rebuildSocraticQueue(p); updateHeaderPills(); renderTaxonomyTree(); renderActivePuzzle();
       showToast('🗑️ Moved piece to 7-Day Bin.');
     }
@@ -4230,7 +4327,7 @@ function normTaxonomyKey(subject, topic, subtopic) {
          function exportBackupJSON() {
       flushActiveModeClock();
       flushConductorClock();
-      const blob = new Blob([JSON.stringify({ version:10, backupScope:'STUDIO_JSON_ONLY', mediaArchiveIncluded:false, mediaArchiveRequired:true, externalMediaDatabase:'INICET_IMAGE_VAULT_DB', exportedAt:new Date().toISOString(), personaMeta, goalCfg, modeTimeLog, conductorLog, gtLedger, imageVaultIndex, imagesById, importedImageManifest, recycleBin, puzzles }, null, 2)], { type:'application/json' });
+      const blob = new Blob([JSON.stringify({ version:10, backupScope:'STUDIO_JSON_ONLY', mediaArchiveIncluded:false, mediaArchiveRequired:true, externalMediaDatabase:'INICET_IMAGE_VAULT_DB', exportedAt:new Date().toISOString(), personaMeta, goalCfg, modeTimeLog, conductorLog, gtLedger, imageVaultIndex, imagesById, importedImageManifest, recycleBin, puzzlePieceOrder: loadPieceOrderMap(), puzzles }, null, 2)], { type:'application/json' });
       const url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = 'inicet_19_subjects_voice_studio_backup.json';
       document.body.appendChild(a); a.click();
@@ -4347,6 +4444,11 @@ function normTaxonomyKey(subject, topic, subtopic) {
             }
           });
           puzzles = Array.from(map.values());
+          if (parsed?.puzzlePieceOrder && typeof parsed.puzzlePieceOrder === 'object' && !Array.isArray(parsed.puzzlePieceOrder)) {
+            const mergedOrder = { ...loadPieceOrderMap(), ...parsed.puzzlePieceOrder };
+            savePieceOrderMap(mergedOrder);
+            puzzles.forEach(pz => syncAndApplyPieceOrder(pz, false));
+          }
           if (parsed?.personaMeta) {
             personaMeta = { ...personaMeta, streakDays:Math.max(personaMeta.streakDays, +parsed.personaMeta.streakDays||0), cumulativeCount:Math.max(personaMeta.cumulativeCount, +parsed.personaMeta.cumulativeCount||0), minSubjectMcqs:Math.max(personaMeta.minSubjectMcqs, +parsed.personaMeta.minSubjectMcqs||0), highYieldMcqs:Math.max(personaMeta.highYieldMcqs, +parsed.personaMeta.highYieldMcqs||0), verified5050:!!(personaMeta.verified5050||parsed.personaMeta.verified5050) };
             savePersonaMeta(); if(localStorage.getItem(LS_META_KEY)!==JSON.stringify(personaMeta))throw new Error('Persona metadata write/read-back failed.');
@@ -6158,6 +6260,20 @@ Do not claim a tagged PDF or manifest was created unless it is actually included
           const cleanHint = stripTag(kv.HINT || cleanCue || fact);
           const cleanPatch = stripTag(kv.PATCH || fact);
           const generatedPieceId = `strict_${Date.now()}_${blocks.length}_${pieces.length}`;
+          const optVs = stripTag(kv.VS || '');
+          const optRole = String(kv.ROLE || '').trim().toUpperCase();
+          const optMutant = stripTag(kv.MUTANT || '');
+          const optWrong = stripTag(kv.WRONG || '');
+          const optMech = stripTag(kv.MECH || '');
+          const hasMutantKeys = !!(optVs || optRole || optMutant || optWrong || optMech);
+          const mutantSpec = hasMutantKeys ? {
+            statementRole: (optRole === 'TRUE_CONTROL' || optRole === 'TRUE') ? 'TRUE_CONTROL' : 'FALSE_MUTANT',
+            faultyText: optMutant || '',
+            wrongSpan: optWrong || '',
+            mechanism4w: optMech || '',
+            vsDiscriminator: optVs || '',
+            faultType: (optRole === 'TRUE_CONTROL' || optRole === 'TRUE') ? 'NONE' : 'SPEC'
+          } : undefined;
           pieces.push({
             id: generatedPieceId,
             knowledgeUnitId: String(kv.KUID || kv.KNOWLEDGEUNITID || `ku_${generatedPieceId}`).trim(),
@@ -6178,6 +6294,8 @@ Do not claim a tagged PDF or manifest was created unless it is actually included
             difficulty: Math.max(1, Math.min(3, Number(kv.DIFFICULTY) || 2)),
             clinicalCriticality: String(kv.CRITICALITY || 'routine').trim().toLowerCase(),
             sourcePage: Number(kv.PAGE) || null,
+            ...(optVs ? { vsDiscriminator: optVs } : {}),
+            ...(mutantSpec ? { mutantSpec } : {}),
             patchRecorded: false
           });
         }
@@ -8627,10 +8745,33 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
     function saveInicetExamDate(value) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))) return showToast('Choose a valid exam date.');
       localStorage.setItem(INICET_DATE_KEY_V10, value);
+      if (typeof goalCfg === 'object' && goalCfg) {
+        const [y,m,d] = value.split('-').map(Number);
+        const now = new Date();
+        const days = Math.max(1, Math.ceil((Date.UTC(y, m-1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000));
+        goalCfg.targetDate = value; goalCfg.targetDays = days;
+        const gd = document.getElementById('goal-days'); if (gd) gd.value = days;
+        if (typeof saveGoalCfg === 'function') saveGoalCfg();
+      }
       renderInicetExamTimeline();
+      if (typeof renderRevisionTab === 'function') renderRevisionTab();
+      window.INICET_FSRS_PLANNER?.renderDashboard?.();
       showToast('INI-CET target date updated. Timeline recalculated.');
     }
-    function saveInicetStudyHours(value) { const n=Number(value); if (!Number.isFinite(n) || n<1 || n>16) return showToast('Study hours must be between 1 and 16 per day.'); localStorage.setItem(INICET_HOURS_KEY_V10,String(n)); renderInicetExamTimeline(); showToast('Daily study-hours target saved; timeline recalculated.'); }
+    function saveInicetStudyHours(value) {
+      const n=Number(value);
+      if (!Number.isFinite(n) || n<1 || n>16) return showToast('Study hours must be between 1 and 16 per day.');
+      localStorage.setItem(INICET_HOURS_KEY_V10,String(n));
+      if (typeof goalCfg === 'object' && goalCfg) {
+        goalCfg.hoursPerDay = n;
+        const gh = document.getElementById('goal-hours'); if (gh) gh.value = n;
+        if (typeof saveGoalCfg === 'function') saveGoalCfg();
+      }
+      renderInicetExamTimeline();
+      if (typeof renderRevisionTab === 'function') renderRevisionTab();
+      window.INICET_FSRS_PLANNER?.renderDashboard?.();
+      showToast('Daily study-hours target saved; timeline recalculated.');
+    }
     function updateInicetExamDate() {
       const current = getInicetExamDate();
       const next = prompt('Enter INI-CET target date (YYYY-MM-DD):', current);
@@ -9208,13 +9349,22 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       if(/context[-_ ]specific|variant|different context/.test(raw))return 'CONTEXT_DEPENDENT_VARIANT';
       return 'UNCLASSIFIED_REQUIRES_HUMAN_REVIEW';
     }
+    const V11_HUMAN_ID_KEY='inicet_conflict_human_id_v1';
+    function v11GetConflictHumanId(){try{return localStorage.getItem(V11_HUMAN_ID_KEY)||'DrAntony';}catch{return 'DrAntony';}}
+    function v11SetConflictHumanId(val){try{localStorage.setItem(V11_HUMAN_ID_KEY,String(val||'').trim()||'DrAntony');}catch{}}
     function v11ConflictInspectorHTML(c,d){
       const e=c.incoming||{},facts=v11Arrays(d?.facts),ids=v11Arrays(e.entityIds),related=ids.map(id=>facts.find(f=>String(f.id)===String(id))).filter(Boolean);
       const ledger=v11Arrays(d?.pageLedger),pageLabel=id=>{const row=ledger.find(x=>String(x.pageId)===String(id)||String(x.pdfPageNumber??x.pageNumber??x.page)===String(id));return row?`${row.printedPageLabel||row.printedPageNumber||row.pdfPageNumber||row.pageNumber||id} (PDF page ${row.pdfPageNumber??row.pageNumber??row.page??'?'})`:String(id);};
       const cls=c.classification||v11InferConflictClass(e,related),source=d?.source?.sourceName||d?.source?.sourceId||c.sourceId||'Source';
-      const statements=related.length?related.map(f=>`<div class="v11-row" style="margin-top:7px"><b>${escapeHTML(f.id||'Statement')}</b><div style="margin-top:4px;white-space:normal">${escapeHTML(f.statement||f.content||f.title||'(No statement text)')}</div><div class="card-sub" style="margin-top:4px">Page(s): ${escapeHTML(v11Arrays(f.sourcePageIds).map(pageLabel).join(' · ')||'Not specified')}</div></div>`).join(''):`<div class="v11-row">${escapeHTML(e.description||'No detailed statement supplied in the conflict record.')}</div>`;
+      const statements=related.length?related.map(f=>`<div class="v11-row" style="margin-top:7px"><b>${escapeHTML(f.id||'Statement')}</b>${f.externalVerification?.status==='NOT_VERIFIED'?' <span class="pill-mini" style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.45);color:#fde68a;">NOT_VERIFIED</span>':''}<div style="margin-top:4px;white-space:normal">${escapeHTML(f.statement||f.content||f.title||'(No statement text)')}</div>${f.originalSourceText&&f.originalSourceText!==(f.statement||f.content||f.title)?`<div class="card-sub" style="margin-top:3px">Original PDF: ${escapeHTML(f.originalSourceText)}</div>`:''}<div class="card-sub" style="margin-top:4px">Page(s): ${escapeHTML(v11Arrays(f.sourcePageIds).map(pageLabel).join(' · ')||'Not specified')}</div></div>`).join(''):`<div class="v11-row">${escapeHTML(e.description||'No detailed statement supplied in the conflict record.')}</div>`;
       const pages=v11Arrays(e.sourcePageIds).map(pageLabel).join(' · ')||'Not specified';
-      return `<details class="v11-row" style="border:1px solid var(--border-strong);border-radius:12px;padding:10px;margin-top:8px"><summary style="cursor:pointer;font-weight:800">${escapeHTML(cls)} · ${escapeHTML(c.id)} — Inspect statements</summary><div style="margin-top:10px"><div class="card-sub">Source: ${escapeHTML(source)} · Conflict type: ${escapeHTML(e.type||'unspecified')}</div>${statements}<div class="v11-row" style="margin-top:8px"><b>Conflict description</b><div style="white-space:normal;margin-top:4px">${escapeHTML(e.description||'No description supplied.')}</div><div class="card-sub" style="margin-top:5px">Conflict page references: ${escapeHTML(pages)}</div></div><div class="v11-row" style="margin-top:8px"><b>Suggested classification</b><div style="margin-top:4px">${escapeHTML(cls)}</div><div class="card-sub">Suggested from imported metadata and linked facts; verify against the source pages before resolving.</div></div><div class="v11-row" style="margin-top:8px"><b>Recorded source resolution</b><div style="margin-top:4px;white-space:normal">${escapeHTML(e.resolution||'No resolution supplied.')}</div></div></div></details>`;
+      const st=String(c.status||'PENDING').toUpperCase();
+      const stBadge=`<span class="pill-mini" style="margin-left:6px;background:${st==='PENDING'?'rgba(245,158,11,.15)':'rgba(16,185,129,.15)'};border:1px solid ${st==='PENDING'?'rgba(245,158,11,.45)':'rgba(16,185,129,.45)'};color:${st==='PENDING'?'#fde68a':'#6ee7b7'};">${escapeHTML(st)}</span>`;
+      const qBadge=c.quarantined?`<span class="pill-mini" style="margin-left:6px;background:rgba(244,63,94,.18);border:1px solid rgba(244,63,94,.5);color:#fda4af;">Quarantined</span>`:'';
+      const rid=escapeHTML(String(c.reviewId||c.id||''));
+      const hid=escapeHTML(v11GetConflictHumanId());
+      const inlineControls=c.reviewId?`<div class="v11-row" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#cbd5e1;">Human ID <input type="text" class="form-control" style="width:130px;min-height:28px;padding:2px 8px;font-size:11px;margin:0;" value="${hid}" oninput="v11SetConflictHumanId(this.value)" placeholder="DrAntony"></label><button type="button" class="btn btn-soft-rose" style="min-height:28px;font-size:11px;" onclick="v11ResolveConflictInline(&quot;${rid}&quot;,'KEEP_BOTH_TRAP',true)">Keep Both Trap</button><button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="v11ResolveConflictInline(&quot;${rid}&quot;,'RESOLVED_REPLACE_ERRATA',false)">Apply Fix</button><button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="v11ResolveConflictInline(&quot;${rid}&quot;,'RESOLVED_KEEP_PDF',false)">Keep PDF</button><button type="button" class="btn btn-emerald" style="min-height:28px;font-size:11px;" onclick="v11ResolveConflictInline(&quot;${rid}&quot;,'VERIFIED_RESOLVED',false)">Resolve/Verify</button>${c.resolvedBy?`<span class="card-sub" style="width:100%;">Last: ${escapeHTML(st)} by <b>${escapeHTML(c.resolvedBy)}</b> · ${escapeHTML(c.resolvedAt||'')}</span>`:''}</div>`:'';
+      return `<details class="v11-row" style="border:1px solid var(--border-strong);border-radius:12px;padding:10px;margin-top:8px"><summary style="cursor:pointer;font-weight:800">${escapeHTML(cls)} · ${escapeHTML(c.id)}${stBadge}${qBadge} — Inspect statements</summary><div style="margin-top:10px"><div class="card-sub">Source: ${escapeHTML(source)} · Conflict type: ${escapeHTML(e.type||'unspecified')}</div>${statements}<div class="v11-row" style="margin-top:8px"><b>Conflict description</b><div style="white-space:normal;margin-top:4px">${escapeHTML(e.description||'No description supplied.')}</div><div class="card-sub" style="margin-top:5px">Conflict page references: ${escapeHTML(pages)}</div></div><div class="v11-row" style="margin-top:8px"><b>Suggested classification</b><div style="margin-top:4px">${escapeHTML(cls)}</div><div class="card-sub">Suggested from imported metadata and linked facts; verify against the source pages before resolving.</div></div><div class="v11-row" style="margin-top:8px"><b>Recorded source resolution</b><div style="margin-top:4px;white-space:normal">${escapeHTML(e.resolution||'No resolution supplied.')}</div></div>${inlineControls}</div></details>`;
     }
     function v11PreviewMerge(d,report){const summary={inserted:0,exactDuplicates:0,semanticCandidates:0,complementary:0,conflicts:0,updated:0,relationships:0};const candidates=[];const sourceId=report.sourceId;
       const entityKeys=[['knowledgeUnits','knowledgeUnit'],['facts','fact'],['classifications','classification'],['traps','trap'],['bridges','bridge'],['images','image'],['puzzles','puzzle'],['relationships','relationship'],['sourceOccurrences','sourceOccurrence'],['imageOccurrences','imageOccurrence'],['conflicts','conflict']];
@@ -9321,7 +9471,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         report.warnings.push('Legacy image records detected: V20.7 Prompt 1 image contract not declared. Re-extract or migrate image metadata before relying on semantic keyword routing.');
       }
       const preview=v11PreviewMerge(d,report);v11Pending={data:d,report,preview};preview.sourceData=d;v11LastReport=report;v11ShowReport({...report,preview});document.getElementById('v11-merge-btn').disabled=report.errors.length>0||!report.pageCoverage?.complete;}
-    function v11ShowReport(r){const s=document.getElementById('v11-validation-summary'),d=document.getElementById('v11-validation-details');if(!s||!d)return;s.innerHTML=r.errors?.length?`<span style="color:#fda4af;font-weight:800">Blocked: ${r.errors.length} structural error(s)</span>`:`<span style="color:${r.pageCoverage?.complete?'#6ee7b7':'#fbbf24'};font-weight:800">${r.pageCoverage?.complete?'Structure valid · page coverage complete':'Structure valid · coverage not certified'}</span>`;let h='';for(const e of r.errors||[])h+=`<div class="v11-row" style="color:#fda4af">✕ ${escapeHTML(e)}</div>`;for(const w of r.warnings||[])h+=`<div class="v11-row" style="color:#fbbf24">⚠ ${escapeHTML(w)}</div>`;if(r.pageCoverage)h+=`<div class="v11-row">Physical PDF pages: ${r.pageCoverage.ledgerCount}/${r.pageCoverage.pageCount||'?'} ledger rows · Missing: ${r.pageCoverage.missing.join(', ')||'none'} · Invalid: ${r.pageCoverage.invalidPageRows?.length||0} · Duplicates: ${r.pageCoverage.duplicatePageNumbers?.join(', ')||'none'} · Non-complete: ${r.pageCoverage.badPages.length}</div>`;if(r.counts)h+=`<div class="v11-row">${Object.entries(r.counts).map(([k,v])=>`${escapeHTML(k)}: <b>${v}</b>`).join(' · ')}</div>`;if(r.pageCoverage&&!r.pageCoverage.complete)h+=`<div class="v11-row" style="border:1px solid var(--c-amber-border);border-radius:10px;padding:10px;color:#fbbf24"><b>QUARANTINED — MERGE DISABLED</b><br>This source remains an uncommitted preview because one or more pages are not certified complete. Fix the extraction and revalidate. No canonical records have been changed.</div>`;if(r.preview){const p=r.preview.summary;h+=`<div class="v11-row"><b>Merge preview</b><br>New: ${p.inserted} · Exact duplicates: ${p.exactDuplicates} · Semantic candidates: ${p.semanticCandidates} · Conflicts for inspection: ${p.conflicts}<br><span style="color:var(--text-muted)">Expand a conflict to inspect its linked statements, source pages and suggested classification. Opening an inspector makes no changes.</span></div>`;for(const c of r.preview.candidates.filter(x=>x.type==='conflict'))h+=v11ConflictInspectorHTML(c,r.preview.sourceData||v11Pending?.data);}d.innerHTML=h;}
+    function v11ShowReport(r){const s=document.getElementById('v11-validation-summary'),d=document.getElementById('v11-validation-details');if(!s||!d)return;s.innerHTML=r.errors?.length?`<span style="color:#fda4af;font-weight:800">Blocked: ${r.errors.length} structural error(s)</span>`:`<span style="color:${r.pageCoverage?.complete?'#6ee7b7':'#fbbf24'};font-weight:800">${r.pageCoverage?.complete?'Structure valid · page coverage complete':'Structure valid · coverage not certified'}</span>`;let h='';for(const e of r.errors||[])h+=`<div class="v11-row" style="color:#fda4af">✕ ${escapeHTML(e)}</div>`;for(const w of r.warnings||[])h+=`<div class="v11-row" style="color:#fbbf24">⚠ ${escapeHTML(w)}</div>`;if(r.pageCoverage)h+=`<div class="v11-row">Physical PDF pages: ${r.pageCoverage.ledgerCount}/${r.pageCoverage.pageCount||'?'} ledger rows · Missing: ${r.pageCoverage.missing.join(', ')||'none'} · Invalid: ${r.pageCoverage.invalidPageRows?.length||0} · Duplicates: ${r.pageCoverage.duplicatePageNumbers?.join(', ')||'none'} · Non-complete: ${r.pageCoverage.badPages.length}</div>`;if(r.counts)h+=`<div class="v11-row">${Object.entries(r.counts).map(([k,v])=>`${escapeHTML(k)}: <b>${v}</b>`).join(' · ')}</div>`;const srcD=r.preview?.sourceData||v11Pending?.data||{};const nvCount=v11Arrays(srcD.facts).filter(f=>String(f?.externalVerification?.status||'').toUpperCase()==='NOT_VERIFIED').length;const da=srcD.dedupeAudit;if(da&&(da.conflictsResolvedInAI!=null||da.conflictsEmittedInJson!=null)||nvCount>0){h+=`<div class="v11-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${da&&(da.conflictsResolvedInAI!=null||da.conflictsEmittedInJson!=null)?`<span class="pill-mini" style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);color:#6ee7b7;">V2.1 Zero-Conflict · AI resolved: ${escapeHTML(String(da.conflictsResolvedInAI??0))} · emitted: ${escapeHTML(String(da.conflictsEmittedInJson??0))}</span>`:''}${nvCount>0?`<span class="pill-mini" style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.45);color:#fde68a;">NOT_VERIFIED: ${nvCount} fact(s) (non-blocking badge)</span>`:''}${v11Arrays(srcD.traps).length>0&&v11Arrays(srcD.conflicts).length===0?`<span class="pill-mini" style="background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.45);color:#fda4af;">Traps ready: ${v11Arrays(srcD.traps).length} (conflicts: 0)</span>`:''}</div>`;}if(r.pageCoverage&&!r.pageCoverage.complete)h+=`<div class="v11-row" style="border:1px solid var(--c-amber-border);border-radius:10px;padding:10px;color:#fbbf24"><b>QUARANTINED — MERGE DISABLED</b><br>This source remains an uncommitted preview because one or more pages are not certified complete. Fix the extraction and revalidate. No canonical records have been changed.</div>`;if(r.preview){const p=r.preview.summary;h+=`<div class="v11-row"><b>Merge preview</b><br>New: ${p.inserted} · Exact duplicates: ${p.exactDuplicates} · Semantic candidates: ${p.semanticCandidates} · Conflicts for inspection: ${p.conflicts}<br><span style="color:var(--text-muted)">Expand a conflict to inspect its linked statements, source pages and suggested classification. Opening an inspector makes no changes.</span></div>`;for(const c of r.preview.candidates.filter(x=>x.type==='conflict'))h+=v11ConflictInspectorHTML(c,r.preview.sourceData||v11Pending?.data);}d.innerHTML=h;}
     let v21612ImportGateOpen=false;
     async function v11CommitImportCore(){if(!v21612ImportGateOpen)throw new Error('PWC_KB_IMPORT_APPROVAL_GATE_REQUIRED');if(!v11Pending)return showToast('Validate an import first.');const {data:d,report:r,preview:p}=v11Pending;if(r.errors.length)return showToast('Import blocked: fix structural errors first.');if(!r.pageCoverage?.complete){showToast('Import quarantined: page coverage is not certified. Complete or explicitly account for every page before merging.');return;}
       const sourceId=r.sourceId;let payloadFingerprint;try{payloadFingerprint=await v11Sha256(v11CanonicalJSON(d));}catch(e){showToast(e.message);return;}
@@ -9352,6 +9502,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         if(c.action==='provenance_occurrence'){continue;}
         const arr=v11KB[c.key];if(arr.some(x=>x.id===c.id))continue;
         const copy={...c.incoming,id:c.id,sourceId,subject:d.subject||document.getElementById('v11-subject').value,collection:d.collection||document.getElementById('v11-collection').value,sourcePageIds:v11Union(c.incoming.sourcePageIds,(c.incoming.sourcePageId||c.incoming.pageNumber)?[c.incoming.sourcePageId||c.incoming.pageNumber]:[]),contentFingerprint:await v11Sha256(v11Norm(v11Text(c.incoming)))};
+        if(c.type==='fact'&&copy.originalSourceText===undefined){copy.originalSourceText=c.incoming.originalSourceText??c.incoming.statement??c.incoming.content??c.incoming.sourceText??'';}
         arr.push(copy);added[c.key]++;
       }
       // Every incoming fact that entered canonical storage (or matched an exact duplicate)
@@ -9408,7 +9559,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       v11KB.sources.push({sourceId,sourceName:d.source?.sourceName||document.getElementById('v11-source-name').value||sourceId,subject:d.subject||document.getElementById('v11-subject').value||'',collection:d.collection||document.getElementById('v11-collection').value||'',pageCount:r.pageCoverage.pageCount,pageLedger:v11Arrays(d.pageLedger).map(x=>({...x})),pageCoverageComplete:r.pageCoverage.complete,fingerprint,fingerprintType,claimedOriginalPdfFingerprint:claimedPdfFingerprint||null,originalPdfHashStatus,importedAt:new Date().toISOString(),heldForReview:held.length});
       v11NormalizeOccurrenceRefs(v11KB);const occurrenceErrors=v11AuditOccurrenceIntegrity(v11KB);if(occurrenceErrors.length){v11KB=JSON.parse(JSON.stringify(snapshot));v11KB.rollbackCheckpoints=checkpointsBefore;v11SaveStore();showToast('Merge safely rolled back: occurrence integrity check failed. '+occurrenceErrors[0]);const status=document.getElementById('v11-merge-diagnostic');if(status){status.textContent='MERGE ROLLED BACK — occurrence integrity check failed. No source was committed.\n'+occurrenceErrors.slice(0,5).join('\n');status.style.borderColor='var(--c-rose-border)';}return;}
       v11KB.rollbackCheckpoints.push(checkpoint);if(v11KB.rollbackCheckpoints.length>20)v11KB.rollbackCheckpoints.shift();
-      v11KB.mergeAudits.push({mergeId,sourceId,inserted:added,heldForReview:held.length,coverageComplete:r.pageCoverage.complete,fingerprintType,createdAt:new Date().toISOString()});
+      v11KB.mergeAudits.push({mergeId,sourceId,inserted:added,heldForReview:held.length,coverageComplete:r.pageCoverage.complete,fingerprintType,dedupeAudit:d.dedupeAudit||null,conflictsResolvedInAI:d.dedupeAudit?.conflictsResolvedInAI??null,conflictsEmittedInJson:d.dedupeAudit?.conflictsEmittedInJson??null,resolutionLog:Array.isArray(d.resolutionLog)?d.resolutionLog:[],createdAt:new Date().toISOString()});
       try{v11SaveStore();}catch(saveError){
         // v11SaveStore restores and verifies the prior persisted value on failure.
         // Revert the in-memory mutation only; never attempt a second save while handling a failed save.
@@ -9587,31 +9738,38 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         return;
       }
       const pending=v11KB.reviewQueue.filter(x=>String(x.status||'PENDING').toUpperCase()==='PENDING');
-      summary.textContent=`${v11KB.sources.length} sources · ${v11KB.knowledgeUnits.length} knowledge units · ${v11KB.facts.length} facts · ${v11KB.traps.length} traps · ${v11KB.images.length} images · ${v11KB.puzzles.length} puzzle records · ${pending.length} pending reviews · ${v11KB.relationships.length} relationships`;
+      const unresolvedOnly=(document.getElementById('v11-unresolved-only')?.checked ?? true);
+      const shown=unresolvedOnly?pending:v11KB.reviewQueue;
+      const nvFacts=v11KB.facts.filter(f=>String(f?.externalVerification?.status||'').toUpperCase()==='NOT_VERIFIED').length;
+      summary.textContent=`${v11KB.sources.length} sources · ${v11KB.knowledgeUnits.length} knowledge units · ${v11KB.facts.length} facts${nvFacts?` (${nvFacts} NOT_VERIFIED)`:''} · ${v11KB.traps.length} traps · ${v11KB.images.length} images · ${v11KB.puzzles.length} puzzle records · ${pending.length} pending reviews · ${v11KB.relationships.length} relationships`;
       const groups=[['Sources',v11KB.sources],['Knowledge units',v11KB.knowledgeUnits],['Facts',v11KB.facts],['Traps',v11KB.traps],['Images',v11KB.images]];
       list.innerHTML=groups.map(([name,a])=>a.length?`<div class="v11-row"><b>${name} (${a.length})</b><div style="font-size:11px;color:var(--text-muted);margin-top:4px;">${a.slice(-5).map(x=>escapeHTML(x.id||x.sourceId||'')).join(' · ')}</div></div>`:'').join('')||'<div class="card-sub">No knowledge imported yet.</div>';
       const count=document.getElementById('v11-review-count'),review=document.getElementById('v11-review-list');
       if(count)count.textContent=String(pending.length);
       if(!review)return;
-      if(!pending.length){review.innerHTML='<div class="card-sub">No pending reviews. Resolved decisions remain in the exported audit history.</div>';return;}
-      review.innerHTML=pending.map((r,i)=>{
+      if(!shown.length){review.innerHTML='<div class="card-sub">'+(unresolvedOnly?'No pending reviews. Uncheck "Unresolved only" to view resolved history.':'No review items.')+'</div>';return;}
+      review.innerHTML=shown.map((r,i)=>{
         const incoming=r.incoming||{},classification=String(r.classification||'REQUIRES_MANUAL_REVIEW');
-        const isConflict=r.type==='conflict'||['GENUINE_CONFLICT','GENUINE_CONTRADICTION','INTENTIONAL_INACCURACY','SOURCE_INTERNAL_ERROR','CONTEXT_DEPENDENT_VARIANT'].includes(classification);
+        const isConflict=r.type==='conflict'||['GENUINE_CONFLICT','GENUINE_CONTRADICTION','INTENTIONAL_INACCURACY','SOURCE_INTERNAL_ERROR','CONTEXT_DEPENDENT_VARIANT','KEEP_BOTH_TRAP','RESOLVED_REPLACE_ERRATA','RESOLVED_KEEP_PDF','VERIFIED_RESOLVED'].includes(classification)||['KEEP_BOTH_TRAP','RESOLVED_REPLACE_ERRATA','RESOLVED_KEEP_PDF','VERIFIED_RESOLVED'].includes(String(r.status||'').toUpperCase());
         const text=v11Text(incoming)||incoming.statement||incoming.title||'(No incoming text supplied)';
         const id=String(r.reviewId||r.id||`review-${i}`);
         const existing=String(r.existingId||'');
         const safeId=escapeHTML(id);
+        const st=String(r.status||'PENDING').toUpperCase();
+        const isPending=st==='PENDING';
+        const stBadge=`<span class="pill-mini" style="background:${isPending?'rgba(245,158,11,.15)':'rgba(16,185,129,.15)'};border:1px solid ${isPending?'rgba(245,158,11,.45)':'rgba(16,185,129,.45)'};color:${isPending?'#fde68a':'#6ee7b7'};">${escapeHTML(st)}</span>`;
+        const qBadge=r.quarantined?`<span class="pill-mini" style="background:rgba(244,63,94,.18);border:1px solid rgba(244,63,94,.5);color:#fda4af;">Quarantined</span>`:'';
         return `<div class="v11-row" style="border:1px solid var(--border-strong);padding:12px;border-radius:12px;">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><b>${escapeHTML(classification)}</b><span class="card-sub">${escapeHTML(r.status||'PENDING')}</span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><b>${escapeHTML(classification)}</b>${stBadge}${qBadge}${r.resolvedBy?`<span class="card-sub">by ${escapeHTML(r.resolvedBy)} · ${escapeHTML(r.resolvedAt||'')}</span>`:''}</div>
           <div style="margin-top:6px;white-space:normal;">${escapeHTML(text)}</div>
           ${isConflict?v11ConflictInspectorHTML(r,{facts:v11KB.facts,source:{sourceName:v11KB.sources.find(s=>s.sourceId===r.sourceId)?.sourceName||r.sourceId},pageLedger:v11KB.sources.find(s=>s.sourceId===r.sourceId)?.pageLedger||[]}):''}
           <div class="card-sub" style="margin-top:6px;">Incoming: ${escapeHTML(r.id||'')} · Existing: ${escapeHTML(existing||'—')} · Source: ${escapeHTML(r.sourceId||'unknown')}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+          ${isPending?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
             ${isConflict
               ? `<button type="button" class="btn btn-soft-cyan" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CLASSIFY_INTENTIONAL_INACCURACY')">Intentional inaccuracy</button><button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CLASSIFY_SOURCE_INTERNAL_ERROR')">Source internal error</button><button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CLASSIFY_CONTEXT_VARIANT')">Context-dependent</button><button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CONFIRM_CONFLICT')">Confirm genuine contradiction</button>`
               : `<button type="button" class="btn btn-soft-cyan" onclick="v11ResolveReview(&quot;${safeId}&quot;,'MARK_DUPLICATE')">Mark semantic duplicate</button><button type="button" class="btn btn-emerald" onclick="v11ResolveReview(&quot;${safeId}&quot;,'ACCEPT_NEW')">Accept as new</button>${r.clinicalDiff?`<button type="button" class="btn btn-soft-rose" onclick="v11ResolveReview(&quot;${safeId}&quot;,'CONFIRM_CONFLICT')">Confirm genuine contradiction</button>`:''}`}
             <button type="button" class="btn" onclick="v11ResolveReview(&quot;${safeId}&quot;,'REJECT')">Reject with reason</button>
-          </div>
+          </div>`:''}
         </div>`;
       }).join('');
     }
@@ -9710,6 +9868,42 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         showToast('Review decision was not persisted; in-memory changes were reverted. '+String(saveError?.message||saveError));return;
       }
       showToast('Review decision saved with an audit checkpoint.');
+    }
+    function v11ResolveConflictInline(id,status,quarantined){
+      if(!v11EnsureStorageWritable())return;
+      const allowed=new Set(['KEEP_BOTH_TRAP','RESOLVED_REPLACE_ERRATA','RESOLVED_KEEP_PDF','VERIFIED_RESOLVED']);
+      if(!allowed.has(status))return showToast('Unsupported conflict status: '+status);
+      const item=v11KB.reviewQueue.find(x=>String(x.reviewId||x.id)===String(id));
+      const conflictRow=v11KB.conflicts.find(x=>String(x.reviewId||x.id)===String(id));
+      if(!item&&!conflictRow)return showToast('Conflict record not found.');
+      const resolvedBy=v11GetConflictHumanId();
+      const resolvedAt=new Date().toISOString();
+      const qFlag=!!quarantined;
+      const applyMeta=(rec)=>{
+        if(!rec)return;
+        rec.status=status;
+        rec.quarantined=qFlag;
+        rec.resolvedBy=resolvedBy;
+        rec.resolvedAt=resolvedAt;
+        rec.decision=status;
+        rec.resolutionAudit={decision:status,resolvedBy,at:resolvedAt,quarantined:qFlag};
+      };
+      applyMeta(item);
+      for(const c of v11KB.conflicts){
+        if(String(c.reviewId||c.id)===String(id)||(item&&String(c.id)===String(item.id)&&String(c.sourceId)===String(item.sourceId)))applyMeta(c);
+      }
+      // Keep originalSourceText untouched on every linked fact
+      const linkedIds=v11Arrays(item?.incoming?.entityIds||conflictRow?.incoming?.entityIds).map(String);
+      for(const f of v11KB.facts){
+        if(linkedIds.includes(String(f.id))){
+          if(f.originalSourceText===undefined)f.originalSourceText=f.statement??f.content??f.sourceText??'';
+          f.conflictStatus=status;
+          if(qFlag)f.quarantined=true;
+        }
+      }
+      try{v11SaveStore();}catch(e){showToast('Could not persist conflict resolution: '+String(e?.message||e));return;}
+      v11RenderKB();
+      showToast(`Saved ${status} by ${resolvedBy}.`);
     }
     let v164StagedSources=[];
     async function v164StageJSONFiles(ev){
@@ -13335,13 +13529,64 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   };
 
   function bootMay2027() {
-    // Upgrade Prompt 1 & Prompt 2 textareas from src/prompts-manifest.js (3-layer semantic dedupe + Stage 1 gate)
-    if (root.INICET_PROMPTS_MANIFEST) {
-      const p1El = root.document.getElementById('v12-prompt1');
-      if (p1El && root.INICET_PROMPTS_MANIFEST.PROMPT_1_TEXT) p1El.value = root.INICET_PROMPTS_MANIFEST.PROMPT_1_TEXT;
-      const p2El = root.document.getElementById('v11-prompt2');
-      if (p2El && root.INICET_PROMPTS_MANIFEST.PROMPT_2_TEXT) p2El.value = root.INICET_PROMPTS_MANIFEST.PROMPT_2_TEXT;
-    }
+    // V2.1 Zero-Conflict JSON templates (Prompt 1 & Prompt 2) + Single-Topic Structured Text Add-On
+    const V21_P1_TEXT = [
+      'INICET MAY 2027 — PROMPT 1 (V2.1 ZERO-CONFLICT JSON + V20.7 IMAGE CONTRACT)',
+      'Read the attached PDF ONCE with zero-skip coverage. Do NOT drop facts; verify every cutoff, unit, side, level, exception, eponym, and 50/50 look-alike.',
+      'STAGE 1 GATE (BEFORE JSON): Output a numbered conflict/errata table (#1, #2, ...) with Page, Exact PDF wording, Reference/difference, and Recommended action. After approval/override, emit ONE UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json) with schemaVersion: 2 and imagePipelineContractVersion: "20.7.0".',
+      'V2.1 ZERO-CONFLICT RULES:',
+      '- Always emit "conflicts": [] (empty array). Never emit FLAG_MANUAL_CHECK; use "RESOLVED_NOTE_UNCERTAIN" when authoritative source cannot be opened in-session.',
+      '- Include "dedupeAudit": { "conflictsResolvedInAI": <int>, "conflictsEmittedInJson": 0 }.',
+      '- For every Stage-1 item resolved by the AI gate, append to "resolutionLog": [{ "item": "#1", "action": "RESOLVED_REPLACE_ERRATA|RESOLVED_KEEP_PDF|KEEP_BOTH_TRAP|RESOLVED_NOTE_UNCERTAIN", "resolvedBy": "ADVANCED_AI_STAGE1_GATE", "note": "..." }]. Always preserve "originalSourceText" untouched if wording is corrected.',
+      '- "externalVerification": { "status": "VERIFIED"|"DISAGREES"|"NOT_VERIFIED", "source": "...", "note": "..." } (VERIFIED only if opened in-session; memory = NOT_VERIFIED; NOT_VERIFIED is non-blocking).',
+      '- 3-RULE "mutantSpec" (required on Priority A facts): { "statementRole": "FALSE_MUTANT"|"TRUE_CONTROL" (70/30 split), "faultType": "LEVEL|NUMBER|UNIT|SIDE|DIRECTION|NEGATION|DRUG|EPONYM|NONE", "wrongSpan": "<single subtle swapped token or empty for TRUE_CONTROL>", "faultyText": "<one-line subtle swap keeping original casing, or exact fact for TRUE_CONTROL>", "correctText": "<exact original token>", "mechanism4w": "<4-word mechanism anchor>", "vsDiscriminator": "<look-alike discriminator>" }. HARD BAN: NEVER prepend "It is false that:" and NEVER insert uppercase "NOT".',
+      '- Emit all required top-level arrays ([] if empty): pageLedger (page_1..page_N), knowledgeUnits, facts, classifications, traps (keep 50/50 traps even when conflicts is []), bridges, images (pixelDataAvailable: false, sourceTagId: P01_I01), imageOccurrences, puzzles, relationships, sourceOccurrences, conflicts ([]), resolutionLog, dedupeAudit.'
+    ].join('\n');
+    const V21_P2_TEXT = [
+      'INICET MAY 2027 — PROMPT 2 (V2.1 ZERO-CONFLICT JSON · 2ND+ PDF · MANIFEST LOCK)',
+      'Attach: PDF #2 + Subject Schema Manifest JSON (from app). Full Prompt 1 V2.1 + V20.7 image-tagging parity.',
+      'MANIFEST LOCK (TAXONOMY ONLY): Reuse manifest subject, topics, subtopics, tags, and relationship types for facts and images. Stop if subject mismatches. Never copy old facts or reuse canonical IDs; flag new terms as proposedNewTaxonomyTerm.',
+      '4-WAY ROUTING AGAINST manifest.knownFactSummaries[]:',
+      '- NEW -> emit in facts[] with new IDs and link images[] only to PDF #2 IDs.',
+      '- SAME_FACT -> emit in canonicalMatchCandidates[] with { "verdict": "SAME_FACT", "canonicalId": "<existing>", "newImageIds": [...] } (no duplicate fact).',
+      '- NEW_NUANCE -> emit in canonicalMatchCandidates[] with { "verdict": "NEW_NUANCE", "canonicalId": "<existing>", "emitAsAction": "APPEND_NUANCE", "nuanceNote": "..." }.',
+      '- Conflict/errata -> resolve in Stage 1 Gate first, emit in resolutionLog[] with "resolvedBy": "ADVANCED_AI_STAGE1_GATE" (use "RESOLVED_NOTE_UNCERTAIN", NEVER "FLAG_MANUAL_CHECK"), keep originalSourceText untouched, and keep "conflicts": [].',
+      'V2.1 ZERO-CONFLICT RULES: Enforce "conflicts": [], "dedupeAudit": { "conflictsResolvedInAI": <int>, "conflictsEmittedInJson": 0 }, non-blocking "NOT_VERIFIED" verification rule, traps[] preserved even when conflicts is [], and 3-rule "mutantSpec" (70/30 "FALSE_MUTANT"/"TRUE_CONTROL", one-line subtle swap, faultType incl EPONYM|NONE, wrongSpan, mechanism4w; HARD BAN on "It is false that:" and uppercase "NOT").',
+      'V20.7 IMAGE CONTRACT: Emit imagePipelineContractVersion: "20.7.0", images[] (pixelDataAvailable: false, unique sourceTagId P01_I01 using 1-based physical pdfPageNumber), and 1-to-1 imageOccurrences[].'
+    ].join('\n');
+    const V21_STRUCT_TEXT = [
+      'INICET MAY 2027 — SINGLE-TOPIC STRUCTURED TEXT ADD-ON (ZERO IMAGE TAGS)',
+      'Output ONLY literal hyphen-prefixed lines (no intro, no markdown tables, no Mermaid, no Anki cards, ZERO IMG: tags):',
+      '- FACT: [stmt] | CUE: [4–5 words] | HINT: [one Q&A] | PRI: [A/B/C]',
+      '- TRAP: [50/50 look-alike or exam mistake]',
+      '- CLASS: [name]: [subtype 1]; [subtype 2]; [subtype 3]',
+      'RULES: One testable point per line. Pair a "- TRAP:" line immediately after every PRI: A look-alike. For any disagreement/uncertainty, append [CHECK] [SRC: <authoritative ref>]. Preserve exact numbers, units, inequalities, sides, levels, and negations. Zero IMG: tags.'
+    ].join('\n');
+    const basePM = root.INICET_PROMPTS_MANIFEST || {};
+    const copyStr = async (txt, label) => {
+      try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(txt); if (typeof showToast === 'function') showToast(`${label} copied.`); return true; } } catch {}
+      try {
+        const ta = root.document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        root.document.body.appendChild(ta); ta.select(); root.document.execCommand('copy'); root.document.body.removeChild(ta);
+        if (typeof showToast === 'function') showToast(`${label} copied.`); return true;
+      } catch { if (typeof showToast === 'function') showToast(`Copy failed for ${label}.`); return false; }
+    };
+    root.INICET_PROMPTS_MANIFEST = Object.assign({}, basePM, {
+      PROMPT_1_TEXT: V21_P1_TEXT,
+      PROMPT_2_TEXT: V21_P2_TEXT,
+      STRUCTURED_TEXT_PROMPT: V21_STRUCT_TEXT,
+      copyPrompt: (kind) => {
+        if (kind === 'p1') return copyStr(V21_P1_TEXT, 'Prompt 1 (V2.1 Zero-Conflict)');
+        if (kind === 'p2') return copyStr(V21_P2_TEXT, 'Prompt 2 (V2.1 Zero-Conflict)');
+        if (kind === 'structured') return copyStr(V21_STRUCT_TEXT, 'Single-Topic Structured Text Prompt');
+        if (typeof basePM.copyPrompt === 'function') return basePM.copyPrompt(kind);
+        return false;
+      }
+    });
+    const p1El = root.document.getElementById('v12-prompt1');
+    if (p1El) p1El.value = V21_P1_TEXT;
+    const p2El = root.document.getElementById('v11-prompt2');
+    if (p2El) p2El.value = V21_P2_TEXT;
     // Start hidden background auto-session clock & render Settings pane once
     try {
       if (root.INICET_SETTINGS_CLOCK) {
@@ -13413,79 +13658,155 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       renderQuarantineDrawer();
     };
 
-    // Zero-AI Quarantine Mutant Mode (prefers mutantSpec from JSON; falls back to safe local swap)
+    // Zero-AI Quarantine Mutant Mode (3-Rule Adversarial Contract: 70/30 mix, subtle swap, 3-part gate + IDK)
     const mutateLocally = (text) => {
       const s = String(text || '');
+      const matchCase = (orig, rep) => orig && orig[0] === orig[0].toUpperCase() && orig[0] !== orig[0].toLowerCase() ? rep.charAt(0).toUpperCase() + rep.slice(1) : rep;
       const rules = [
-        [/\bNOT\b|\bnot\b/g, '', 'NEGATION'],
-        [/\b(is|are|was|were)\b/, '$1 NOT', 'NEGATION'],
+        [/\bC5\b/, 'C6', 'LEVEL'],
+        [/\bC6\b/, 'C5', 'LEVEL'],
+        [/\bCN VI\b/, 'CN III', 'LEVEL'],
+        [/\bCN III\b/, 'CN VI', 'LEVEL'],
         [/\bleft\b/i, 'right', 'SIDE'],
         [/\bright\b/i, 'left', 'SIDE'],
         [/\banterior\b/i, 'posterior', 'SIDE'],
         [/\bposterior\b/i, 'anterior', 'SIDE'],
+        [/\bflexion\b/i, 'extension', 'DIRECTION'],
+        [/\bextension\b/i, 'flexion', 'DIRECTION'],
+        [/\bartery\b/i, 'vein', 'DIRECTION'],
+        [/\bvein\b/i, 'artery', 'DIRECTION'],
+        [/\bsympathetic\b/i, 'parasympathetic', 'DIRECTION'],
+        [/\bparasympathetic\b/i, 'sympathetic', 'DIRECTION'],
+        [/\bsensory\b/i, 'motor', 'DIRECTION'],
+        [/\bmotor\b/i, 'sensory', 'DIRECTION'],
         [/\bupper\b/i, 'lower', 'LEVEL'],
         [/\blower\b/i, 'upper', 'LEVEL'],
         [/>/, '<', 'DIRECTION'],
         [/</, '>', 'DIRECTION'],
         [/↑/, '↓', 'DIRECTION'],
         [/↓/, '↑', 'DIRECTION'],
-        [/\b(\d+(?:\.\d+)?)\b/, (m) => String(Number(m) * 2 || 10), 'NUMBER']
+        [/\b(\d+(?:\.\d+)?)\b/, (m) => String(Number(m) * 2 || 10), 'NUMBER'],
+        [/\b(is|are|was|were)\b/, '$1 not', 'NEGATION']
       ];
       for (const [re, rep, faultType] of rules) {
         if (re.test(s)) {
           re.lastIndex = 0;
           const m = s.match(re);
-          const mutated = s.replace(re, rep);
-          if (mutated !== s) return { mutatedText: mutated, faultyText: m ? m[0] : '', correctText: m ? m[0] : '', faultType };
+          const tok = m ? m[0] : '';
+          const replacement = typeof rep === 'function' ? rep(tok) : (faultType === 'NEGATION' ? rep : matchCase(tok, rep));
+          const mutated = s.replace(re, replacement);
+          if (mutated !== s) return { statementRole: 'FALSE_MUTANT', mutatedText: mutated, wrongSpan: replacement, faultyText: mutated, correctText: tok, faultType, mechanism4w: '' };
         }
       }
-      return { mutatedText: s + ' (always contraindicated)', faultyText: '(always contraindicated)', correctText: '(remove extra claim)', faultType: 'NEGATION' };
+      return { statementRole: 'TRUE_CONTROL', mutatedText: s, wrongSpan: '', faultyText: '', correctText: '', faultType: 'NONE', mechanism4w: '' };
     };
     let activeMutant = null;
+    let mutantSprintTotal = 0;
+    let mutantSprintControls = 0;
     root.INICET_OPEN_MUTANT_DRILL = function () {
       const host = root.document.getElementById('mutant-drill-host');
       const ap = typeof getActivePuzzle === 'function' ? getActivePuzzle() : null;
       if (!host || !ap) return;
       const pool = (ap.pieces || []).filter(x => !x.quarantined && (x.fact || '').length > 10);
       if (!pool.length) return (typeof showToast === 'function' ? showToast('No active pieces available for Mutant Mode.') : null);
-      const pc = pool.find(x => x.mutantSpec?.faultyText) || pool[Math.floor(Math.random() * pool.length)];
+      // 70/30 sprint mix: target ~30% TRUE_CONTROL, ~70% FALSE_MUTANT (prefer statementRole when present)
+      const wantControl = (mutantSprintTotal > 0) ? ((mutantSprintControls / mutantSprintTotal) < 0.30) : (Math.random() < 0.30);
+      const specControls = pool.filter(x => x.mutantSpec?.statementRole === 'TRUE_CONTROL');
+      const specMutants = pool.filter(x => x.mutantSpec?.statementRole === 'FALSE_MUTANT' || x.mutantSpec?.faultyText);
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      const pc = wantControl
+        ? (specControls.length ? pick(specControls) : pick(pool))
+        : (specMutants.length ? pick(specMutants) : pick(pool));
       const orig = String(pc.fact || '');
-      const spec = pc.mutantSpec?.faultyText ? {
-        mutatedText: orig.replace(pc.mutantSpec.correctText || '', pc.mutantSpec.faultyText),
-        faultyText: pc.mutantSpec.faultyText,
-        correctText: pc.mutantSpec.correctText || '',
-        faultType: pc.mutantSpec.faultType || 'SPEC'
-      } : mutateLocally(orig);
+      const ms = pc.mutantSpec;
+      let spec;
+      if (ms && ms.statementRole === 'TRUE_CONTROL') {
+        spec = {
+          statementRole: 'TRUE_CONTROL',
+          mutatedText: orig,
+          wrongSpan: '',
+          faultyText: '',
+          correctText: '',
+          faultType: 'NONE',
+          mechanism4w: ms.mechanism4w || '',
+          vsDiscriminator: ms.vsDiscriminator || pc.vsDiscriminator || ''
+        };
+      } else if (ms && ms.faultyText) {
+        spec = {
+          statementRole: ms.statementRole || 'FALSE_MUTANT',
+          mutatedText: ms.faultyText,
+          wrongSpan: ms.wrongSpan || '',
+          faultyText: ms.faultyText,
+          correctText: ms.correctText || '',
+          faultType: ms.faultType || 'SPEC',
+          mechanism4w: ms.mechanism4w || '',
+          vsDiscriminator: ms.vsDiscriminator || pc.vsDiscriminator || ''
+        };
+      } else if (wantControl) {
+        spec = { statementRole: 'TRUE_CONTROL', mutatedText: orig, wrongSpan: '', faultyText: '', correctText: '', faultType: 'NONE', mechanism4w: ms?.mechanism4w || '', vsDiscriminator: ms?.vsDiscriminator || pc.vsDiscriminator || '' };
+      } else {
+        spec = { ...mutateLocally(orig), vsDiscriminator: ms?.vsDiscriminator || pc.vsDiscriminator || '' };
+      }
+      mutantSprintTotal++;
+      if (spec.statementRole === 'TRUE_CONTROL') mutantSprintControls++;
       activeMutant = { puzzle: ap, piece: pc, orig, ...spec };
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       host.style.display = 'block';
       host.innerHTML = `<div class="mutant-drill-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="pill-mini pill-rose">☣️ MUTANT · Find the fault (${esc(spec.faultType)})</span>
+          <span class="pill-mini pill-rose">☣️ MUTANT · 10s cap · 70/30 mix</span>
           <button type="button" class="btn" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="document.getElementById('mutant-drill-host').style.display='none'">Close</button>
         </div>
         <div style="font-size:12.5px;color:#f8fafc;line-height:1.45;padding:8px;border-radius:8px;background:rgba(244,63,94,.08);border:1px solid rgba(244,63,94,.25);">${esc(spec.mutatedText)}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <input id="mutant-in-fault" class="form-control" placeholder="Faulty part you spotted..." />
-          <input id="mutant-in-fix" class="form-control" placeholder="Correct replacement..." />
+        <div style="display:grid;grid-template-columns:120px 1fr 1fr;gap:6px;">
+          <select id="mutant-in-tf" class="form-control" style="margin:0;">
+            <option value="">TRUE / FALSE?</option>
+            <option value="TRUE">TRUE</option>
+            <option value="FALSE">FALSE</option>
+          </select>
+          <input id="mutant-in-fault" class="form-control" style="margin:0;" placeholder='Wrong word/value (or "none")' />
+          <input id="mutant-in-mech" class="form-control" style="margin:0;" placeholder="4-word mechanism" />
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-cyan" style="min-height:30px;font-size:11px;" onclick="window.INICET_CHECK_MUTANT?.()">Check vs Original</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-cyan" style="min-height:30px;font-size:11px;" onclick="window.INICET_CHECK_MUTANT?.(false)">Check 3-Part Answer</button>
+          <button type="button" class="btn btn-soft-rose" style="min-height:30px;font-size:11px;" onclick="window.INICET_CHECK_MUTANT?.(true)">IDK (10s cap)</button>
           <button type="button" class="btn btn-soft-amber" style="min-height:30px;font-size:11px;" onclick="window.INICET_OPEN_MUTANT_DRILL()">↻ Next Mutant</button>
         </div>
         <div id="mutant-result-box" style="display:none;font-size:11.5px;color:#e2e8f0;"></div>
       </div>`;
     };
-    root.INICET_CHECK_MUTANT = function () {
+    root.INICET_CHECK_MUTANT = function (isIdk) {
       if (!activeMutant) return;
       const box = root.document.getElementById('mutant-result-box');
       if (!box) return;
+      const tfEl = root.document.getElementById('mutant-in-tf');
+      const faultEl = root.document.getElementById('mutant-in-fault');
+      const mechEl = root.document.getElementById('mutant-in-mech');
+      const tfVal = String(tfEl?.value || '').trim().toUpperCase();
+      const faultVal = String(faultEl?.value || '').trim();
+      const mechVal = String(mechEl?.value || '').trim();
+      if (!isIdk && (!tfVal || !faultVal || !mechVal)) {
+        if (typeof showToast === 'function') showToast('Complete all 3 parts: TRUE/FALSE | wrong word or "none" | 4-word mechanism — or press IDK.');
+        return;
+      }
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const span = String(activeMutant.wrongSpan || '');
+      const mutHtml = (span && activeMutant.mutatedText.includes(span))
+        ? esc(activeMutant.mutatedText).replace(esc(span), `<mark style="background:rgba(244,63,94,.35);color:#fecdd3;padding:0 4px;border-radius:3px;">${esc(span)}</mark>`)
+        : esc(activeMutant.mutatedText);
+      const isCtrl = activeMutant.statementRole === 'TRUE_CONTROL';
+      const meta = `<b>${esc(activeMutant.statementRole || 'FALSE_MUTANT')}</b> · faultType: <b>${esc(activeMutant.faultType || 'NONE')}</b>` +
+        ` · wrongSpan: ${span ? `<mark style="background:rgba(244,63,94,.3);color:#fecdd3;padding:0 4px;border-radius:3px;">${esc(span)}</mark>` : '<b>none</b>'}` +
+        (activeMutant.mechanism4w ? ` · mechanism4w: <i>${esc(activeMutant.mechanism4w)}</i>` : '') +
+        (activeMutant.vsDiscriminator ? ` · vsDiscriminator: ${esc(activeMutant.vsDiscriminator)}` : '');
+      const userLine = isIdk
+        ? `<div style="color:#fda4af;font-size:11px;margin-bottom:4px;">Marked <b>IDK</b> → recommended grade: <b>Again</b></div>`
+        : `<div style="color:#a5f3fc;font-size:11px;margin-bottom:4px;">Your 3-part: <b>${esc(tfVal)}</b> | <b>${esc(faultVal)}</b> | <i>${esc(mechVal)}</i> ${((isCtrl && tfVal==='TRUE') || (!isCtrl && tfVal==='FALSE')) ? '✓' : '✕'}</div>`;
       box.style.display = 'block';
-      box.innerHTML = `<div style="padding:7px;border-radius:7px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.35);margin-bottom:6px;"><b>Original:</b> ${esc(activeMutant.orig)}</div>
+      box.innerHTML = `<div style="padding:7px;border-radius:7px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.35);margin-bottom:6px;">${userLine}<div style="margin-bottom:3px;"><b>Card shown:</b> ${mutHtml}</div><div><b>Original:</b> ${esc(activeMutant.orig)}</div><div style="margin-top:4px;font-size:11px;color:#cbd5e1;">${meta}</div></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span style="font-size:11px;color:#94a3b8;">Grade to FSRS-6:</span>
-          <button type="button" class="btn btn-soft-rose" style="min-height:26px;font-size:10.5px;" onclick="window.INICET_GRADE_MUTANT(1)">Again (Wrong)</button>
+          <button type="button" class="btn btn-soft-rose" style="min-height:26px;font-size:10.5px;" onclick="window.INICET_GRADE_MUTANT(1)">Again (Wrong / IDK)</button>
           <button type="button" class="btn btn-soft-amber" style="min-height:26px;font-size:10.5px;" onclick="window.INICET_GRADE_MUTANT(2)">Hard (Partial)</button>
           <button type="button" class="btn btn-emerald" style="min-height:26px;font-size:10.5px;" onclick="window.INICET_GRADE_MUTANT(3)">Good (Correct)</button>
         </div>`;
