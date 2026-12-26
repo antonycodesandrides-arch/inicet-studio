@@ -931,6 +931,7 @@
     #pdf-act-copy-extraction-prompt,
     button[onclick="copyClassificationPrompt()"],
     button[onclick="copyIniCetMasterPrompt()"],
+    #v191-pdf-text-run,
     #v180-master-socket {
       display: none !important;
     }
@@ -1109,7 +1110,6 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v12-prompt1','Prompt 1 (Zero-Skip)')">📋 Copy Prompt 1 (Zero-Skip)</button>
               <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v11-prompt2','Prompt 2 (Update/Review)')">📋 Copy Prompt 2 (Update/Review)</button>
-              <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.copyImagePrompt()">🖼️ Copy Image Manifest Prompt</button>
             </div>
           </div>
           <div class="card-sub">Import structured extraction from any AI or PDF workflow. Validate source coverage, reconcile facts across sources, then build consolidated notes and puzzle candidates. Existing Core V10 study data remains untouched. V12 preserves V11.2 canonical knowledge and export compatibility.</div>
@@ -1164,9 +1164,7 @@
           <div class="card-title" style="margin-top:14px;">🧾 Review Queue <span id="v11-review-count" class="version-chip">0</span></div>
           <div id="v11-review-list" style="display:flex;flex-direction:column;gap:8px;"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-            <button type="button" class="btn btn-soft-cyan" onclick="v11BuildNotes()">📝 Build / Update Notes</button>
-            <button type="button" class="btn btn-indigo" onclick="v11BuildPuzzleCandidates()">🧩 Build Puzzle Candidates</button>
-            <button type="button" class="btn btn-emerald" onclick="INICET_FLOW.syncCandidatesToPuzzles()" title="Append new KB puzzle candidates into active Puzzle Builder without overwriting existing puzzles, patches, or FSRS history">↪ Send New Candidates to Puzzle Builder</button>
+            <button type="button" class="btn btn-indigo" onclick="v11BuildPuzzleCandidates();INICET_FLOW.syncCandidatesToPuzzles();" title="Builds puzzle candidates from validated KB and sends new ones to 3. Puzzle (never overwrites existing puzzles, patches, or FSRS history)">🧩 Build Puzzles from KB</button>
             <button type="button" class="btn" onclick="v11ExportKnowledge()">⬇ Export Knowledge JSON</button>
             <button type="button" class="btn btn-amber" id="v11-migrate-legacy-btn" onclick="v11MigrateLegacyStore()" style="display:none;">Preserve &amp; migrate legacy database</button>
             <button type="button" class="btn btn-rose" id="v11-download-raw-btn" onclick="v11DownloadRawStore()" style="display:none;">⬇ Download original raw database</button>
@@ -1305,7 +1303,7 @@
           <div id="pdf-staging-list" style="display:flex;flex-direction:column;gap:7px;"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="legacy-ref-notes-card" style="display:none!important;">
           <div class="card-title">📝 Text Reference Anchor (BTR / Annotated Notes)</div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <span style="font-size:11px;font-weight:800;color:#6ee7b7;">Zero-AI Strict Format (0 API calls · Multi-Subtopic + Classification/Hierarchy):</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -5108,8 +5106,8 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
         const usedMin = (sp.recallMs + sp.patchMs + sp.simMs) / 60000;
         if (alloc > usedMin) rollover += (alloc - usedMin);
       }
-      const sumOtherBase = SESSION_ORDER.reduce((s, k, i) => i === idx ? s : s + (Number(sessionPlan.allocationsMin?.[k]) || 0), 0);
-      const cappedBase = Math.min(base, Math.max(0, goalMin - sumOtherBase));
+      /* Respect the user's explicit session allocation up to the daily goal (even when other default windows aren't edited yet) */
+      const cappedBase = Math.min(base || Math.round(goalMin / SESSION_ORDER.length), goalMin);
       return Math.round(cappedBase + rollover);
     }
 

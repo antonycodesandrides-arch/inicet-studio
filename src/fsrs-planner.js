@@ -154,7 +154,11 @@
     const host = root.document?.getElementById('weak-sprint-stage');
     if (!host) return;
     if (!sprintQueue.length) {
-      host.innerHTML = `<div class="card-sub">No weak or overdue pieces right now. Grade a recall in <b>4. Recall</b> or tap <b>Start Sprint</b> after adding puzzles.</div>`;
+      const puzzlesList = root.INICET_READER_GET_PUZZLES ? root.INICET_READER_GET_PUZZLES() : [];
+      const avail = getWeakPieces(puzzlesList).length;
+      host.innerHTML = avail
+        ? `<div class="card-sub"><b>${avail}</b> weak or overdue piece(s) ready — tap <b>▶ Start Weak-Piece Sprint</b> above to drill them.</div>`
+        : `<div class="card-sub">No weak or overdue pieces right now. Grade a recall in <b>4. Recall</b> to populate your sprint.</div>`;
       return;
     }
     if (sprintIdx >= sprintQueue.length) {
@@ -227,7 +231,7 @@
         <div class="pace-stat"><div class="pace-stat-label">INI-CET May 2027</div><div class="pace-stat-val" style="color:#fde68a;">${daysLeft} days</div></div>
         <div class="pace-stat"><div class="pace-stat-label">Desired Retention</div><div class="pace-stat-val">${Math.round(ret * 100)}%${rampOn ? ' (Ramp)' : ''}</div></div>
         <div class="pace-stat"><div class="pace-stat-label">Weak / Due Pieces</div><div class="pace-stat-val" style="color:${weak.length ? '#fda4af' : '#6ee7b7'};">${weak.length}</div></div>
-        <div class="pace-stat"><div class="pace-stat-label">Course Coverage</div><div class="pace-stat-val" style="color:#6ee7b7;">${totalPieces ? Math.round((gradedPieces / totalPieces) * 100) : 0}%</div></div>
+        <div class="pace-stat"><div class="pace-stat-label">Pieces Graded (${[...subjMap.values()].filter(s => s.pieces > 0).length}/${subjMap.size} subj)</div><div class="pace-stat-val" style="color:#6ee7b7;">${gradedPieces}/${totalPieces}</div></div>
       </div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:8px 10px;border-radius:10px;background:#090e1a;border:1px solid var(--border-subtle);font-size:11.5px;">
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#e2e8f0;font-weight:700;">
@@ -256,6 +260,7 @@
         }).join('')}
       </div>
     `;
+    if (!sprintQueue.length) renderSprintCard();
   }
 
   root.INICET_FSRS_PLANNER = Object.freeze({
