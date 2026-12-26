@@ -892,6 +892,36 @@
     body.hide-ibq-captions #pane-recall .ibq-slide > span:hover {
       filter: none;
     }
+  
+    .grading-guide-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(9, 14, 26, 0.85);
+      border: 1px solid var(--border-subtle);
+      font-size: 11px;
+      color: #cbd5e1;
+      margin: 4px 0 6px;
+    }
+    .grade-btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .grade-chip {
+      min-height: 32px;
+      padding: 0 11px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      background: var(--bg-elevated);
+      border: 1.5px solid var(--border-strong);
+      color: var(--text-secondary);
+      transition: all 0.14s ease;
+    }
+    .grade-chip:hover { color: #fff; border-color: #38bdf8; }
+    .grade-chip.active-missed { background: rgba(190, 18, 60, 0.35); border-color: #fb7185; color: #ffe4e6; }
+    .grade-chip.active-partial { background: rgba(217, 119, 6, 0.32); border-color: #fbbf24; color: #fef3c7; }
+    .grade-chip.active-matched { background: rgba(5, 150, 105, 0.32); border-color: #34d399; color: #d1fae5; }
   </style>
   <link rel="manifest" href="./manifest.json" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1009,7 +1039,7 @@
       </div>
 
       <nav class="studio-tabs" aria-label="Study pipeline tabs">
-        <button type="button" id="stab-knowledge" class="studio-tab active" title="Import JSON, Structured Text & PDF Images" onclick="switchStudioTab('knowledge')">📥 1. Import</button>
+        <button type="button" id="stab-knowledge" class="studio-tab active" title="Import JSON, Structured Text & PDF Images" onclick="switchStudioTab('knowledge')">📥 1. Knowledge Source</button>
         <button type="button" id="stab-pdf" class="studio-tab" style="display:none" onclick="switchStudioTab('pdf')">📄 PDF</button>
         <button type="button" id="stab-transcript" class="studio-tab" style="display:none" onclick="switchStudioTab('transcript')">🎙️ Record</button>
         <button type="button" id="stab-puzzle" class="studio-tab" title="Puzzle Builder, Voice Patch & Promote to Primary" onclick="switchStudioTab('puzzle')">🧩 2. Puzzle</button>
@@ -1017,7 +1047,7 @@
         <button type="button" id="stab-vault" class="studio-tab" title="Subject-Scoped Image Vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 4. Vault</button>
         <button type="button" id="stab-revision" class="studio-tab" title="FSRS-6 Due Queue, LMR & GT Ledger" onclick="switchStudioTab('revision')">📚 5. FSRS</button>
       </nav>
-      <div id="import-subtab-bar" class="import-subtab-bar" role="tablist" aria-label="Import mode">
+      <div id="import-subtab-bar" class="import-subtab-bar" style="display:none!important;" role="tablist" aria-label="Import mode">
         <button type="button" id="imp-sub-json" class="imp-sub-btn active" onclick="INICET_FLOW.openImportMode('knowledge')">🧠 Text &amp; JSON Import (Prompt 1/2)</button>
         <button type="button" id="imp-sub-pdf" class="imp-sub-btn" onclick="INICET_FLOW.openImportMode('pdf')">📄 PDF Local Image Extractor (Optional)</button>
       </div>
@@ -1038,7 +1068,14 @@
       <!-- V11 KNOWLEDGE ENGINE: independent import, validation and reconciliation -->
       <section id="pane-knowledge" class="tab-pane active">
         <div class="card" style="border-color:var(--c-cyan-border);">
-          <div class="card-title">🧠 Knowledge Engine <span class="version-chip version-knowledge">V16.4.1</span></div>
+          <div class="card-head">
+            <div class="card-title">📥 Knowledge Source <span class="version-chip version-knowledge">V16.4.1</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v12-prompt1','Prompt 1 (Zero-Skip)')">📋 Copy Prompt 1 (Zero-Skip)</button>
+              <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v11-prompt2','Prompt 2 (Update/Review)')">📋 Copy Prompt 2 (Update/Review)</button>
+              <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.copyImagePrompt()">🖼️ Copy Image Manifest Prompt</button>
+            </div>
+          </div>
           <div class="card-sub">Import structured extraction from any AI or PDF workflow. Validate source coverage, reconcile facts across sources, then build consolidated notes and puzzle candidates. Existing Core V10 study data remains untouched. V12 preserves V11.2 canonical knowledge and export compatibility.</div>
           <div class="card-sub" style="margin-top:6px;color:var(--text-muted)">V16.5.0 · FSRS-6 hybrid scheduling · adapter contracts · vertical pipeline audit · two-stage PDF→JSON workflow · multi-source subject collections · multi-image topic linking · image-aware puzzle candidates · backward-compatible canonical storage</div>
           <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
@@ -1135,6 +1172,130 @@
           <div class="card-sub">Use after independently extracting the PDFs. Supply the existing subject inventory plus the new source JSON. Reconcile without losing source provenance or distinct image assets.</div>
           <textarea id="v11-prompt2" class="form-control" rows="14" readonly></textarea>
           <button type="button" class="btn" style="margin-top:8px;" onclick="v12CopyPrompt('v11-prompt2','Prompt 2')">📋 Copy Prompt 2 — Multi-source Reconciliation</button>
+        </div>
+      
+        <!-- UNIQUE FROM SOURCE PDF: Optional Local PDF Image Extractor (0 AI calls) -->
+        <div class="card" id="ks-pdf-images-section" style="border-color:var(--c-indigo-border);margin-top:6px;">
+          <div class="card-sub" style="margin-bottom:4px;color:#c7d2fe;font-weight:800;">📄 Optional Local PDF Image Extractor (unique to Source PDF — zero AI calls; skip if your topic has no images)</div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">📄 Source PDF — Local Extraction &amp; Image Vault</div>
+            
+          </div>
+          <div class="card-sub">Zero-AI local image extractor (<b>skip if your topic has no images</b> — go straight to <b>2. Knowledge Engine</b> for JSON import). Select each original PDF here to extract embedded images locally, crop vector/page diagrams when needed, classify each image by subject/topic, then save to the Image Vault. Repeat for every PDF; keep each image distinct and retain its PDF name and page number. JSON image records provide metadata/links, not the original pixel assets.</div>
+          <label class="pdf-dropzone" for="pdf-file-input">
+            <div style="font-size:24px;">📑</div>
+            <div style="font-size:13px;font-weight:800;">Tap to Pick a Topic / Chapter PDF (&le;14.5 MB)</div>
+            <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" style="display:none;" onchange="INICET_PDF_UI.selectPdf(event)" />
+          </label>
+          <div id="pdf-meta-bar" class="pdf-meta-bar" style="display:none;">
+            <div><strong id="pdf-file-name" style="color:#c7d2fe;">No PDF</strong> <span id="pdf-file-size" style="color:var(--text-muted);"></span></div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft-rose" id="pdf-act-clear-source" onclick="INICET_PDF_UI.run(this, 'clear-source', () => clearSelectedPdf())">✕ Clear PDF</button>
+              <button type="button" class="btn btn-soft-rose" id="pdf-act-clear-manifest" onclick="INICET_PDF_UI.run(this, 'clear-manifest', () => clearImportedManifest())">✕ Clear Manifest</button>
+              <button type="button" class="btn btn-indigo" id="pdf-act-extract-tagged" onclick="INICET_PDF_UI.run(this, 'extract-tagged', () => extractTaggedImages())">🏷️ Extract Tagged Preview (Legacy)</button>
+              <button type="button" class="btn" id="pdf-act-open-manifest" onclick="INICET_PDF_UI.openManifestPicker()">📋 Import JSON Manifest</button>
+              <input id="image-manifest-file" type="file" accept="application/json,.json" style="display:none" onchange="INICET_PDF_UI.importManifest(event)" />
+              <button type="button" class="btn btn-amber" id="pdf-act-extract-raster" onclick="INICET_PDF_UI.run(this, 'extract-raster', () => extractPdfImagesZeroAI())">🖼️ Stage Raster Images (No API; no save)</button>
+              <button type="button" class="btn btn-emerald" id="pdf-act-extract-validate-save" onclick="INICET_PDF_UI.extractValidateSave(this)">🧩 Extract → Validate → Save to Vault</button>
+              <button type="button" class="btn btn-indigo" id="pdf-act-link-puzzle" onclick="INICET_PDF_UI.run(this, 'link-puzzle', () => INICET_V1920.linkToActivePuzzlePrompt())">🔗 Link Vault Image to Puzzle</button>
+              <button id="v192-selftest-button" type="button" class="btn btn-soft">🧪 Test Image → Vault → Puzzle Contracts</button>
+              <button id="v191-pdf-text-run" type="button" class="btn btn-indigo" onclick="INICET_PDF_UI.run(this, 'extract-text-provenance', () => runV191PdfTextPipeline())">📝 Extract PDF Text → Provenance (Staging)</button>
+            </div>
+          </div>
+        </div>
+        <pre id="pdf-actor-status" role="status" aria-live="polite" style="white-space:pre-wrap;margin:8px 0;color:var(--text-muted);">PDF ingestion controls ready.</pre>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
+          <button type="button" id="pdf-act-run-ingestion-diagnostics" class="btn btn-soft" onclick="INICET_PDF_UI.run(this,'ingestion-diagnostics',()=>INICET_PDF_UI.runDiagnostics())">Run PDF ingestion diagnostics</button>
+          <button type="button" id="pdf-act-run-unified-contract-test" class="btn btn-soft" onclick="INICET_PDF_UI.run(this,'unified-contract-test',()=>INICET_PDF_UI.testUnifiedContracts())">Test unified PDF contracts</button>
+        </div>
+        <pre id="pdf-ingestion-diagnostics-output" style="white-space:pre-wrap;overflow-wrap:anywhere;">Diagnostics not run.</pre>
+        <div class="card" style="display:none!important;"><div class="card-title">V19.1 PDF Text & Provenance Staging</div><pre id="v191-pdf-text-output" style="white-space:pre-wrap">Select a PDF, then run the new staging button. No canonical write occurs.</pre></div>
+
+        <div id="pdf-image-staging-card" class="card" style="display:none;border-color:var(--c-amber-border);">
+          <div class="card-head">
+            <div>
+              <div class="card-title" style="color:#fde68a;" id="pdf-img-staging-title">🖼️ Extracted PDF Images (0 API Calls)</div>
+              <div class="card-sub">PDF/JSON manifest classifications are applied per image. Missing metadata stays Unclassified; the active puzzle never overwrites the PDF's subject, topic or subtopic.</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="pdf-act-select-all" onclick="INICET_PDF_UI.run(this, 'select-all', () => setAllStagedImages(true))">Select All</button>
+              <button type="button" class="btn" id="pdf-act-deselect-all" onclick="INICET_PDF_UI.run(this, 'deselect-all', () => setAllStagedImages(false))">Deselect All</button>
+              <button type="button" class="btn" id="pdf-act-crop-page" onclick="INICET_PDF_UI.run(this, 'crop-page', () => openManualPdfCropPrompt())">✂️ Crop Page</button>
+              <button type="button" class="btn btn-soft-rose" id="pdf-act-discard-staged" onclick="INICET_PDF_UI.run(this, 'discard-staged', () => discardStagedPdfImages())">Discard</button>
+              <button type="button" class="btn btn-emerald" id="pdf-act-save-selected" onclick="INICET_PDF_UI.saveSelected(this)">💾 Save Selected to Local Vault</button>
+            </div>
+          </div>
+          <div id="pdf-img-staging-grid" class="vault-grid"></div>
+          <pre id="v192-image-pipeline-output" style="white-space:pre-wrap;margin-top:12px">V19.2 image pipeline has not run.</pre>
+        </div>
+
+        <div id="tagged-images-card" class="card" style="display:none;border-color:var(--c-indigo-border);">
+          <div class="card-head">
+            <div>
+              <div class="card-title" style="color:#c7d2fe;" id="tagged-images-title">🏷️ Tagged PDF Images (0)</div>
+              <div class="card-sub">Normalized IDs from /ImageTagManifest or reading order (P02_I01). Trailing manifest index page auto-skipped.</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="pdf-act-copy-tag-list" onclick="INICET_PDF_UI.run(this, 'copy-tag-list', () => copyTaggedImageIdList())">📋 Copy Tag List</button>
+              <button type="button" class="btn" id="pdf-act-copy-extraction-prompt" onclick="INICET_PDF_UI.run(this, 'copy-extraction-prompt', () => copyPdfImageExtractionPrompt())">🧠 Copy PDF + Image Prompt</button>
+              <button type="button" class="btn" id="pdf-act-preview-merge" onclick="INICET_PDF_UI.run(this, 'preview-merge', () => previewManualMergeImages())">👁 Preview Merge</button>
+              <button type="button" class="btn btn-emerald" id="pdf-act-legacy-merge" disabled title="Disabled: use the ADP-006 guarded image allocation workflow.">🔗 Legacy Merge disabled — use guarded allocation</button>
+            </div>
+          </div>
+          <div id="merge-status-bar" class="merge-status-bar" style="display:none;"></div>
+          <div id="tagged-images-grid" class="tagged-img-grid"></div>
+        </div>
+
+        <div class="pdf-meta-bar" style="border-color:var(--c-cyan-border);">
+          <div id="tab1-vault-summary" style="font-weight:700;color:#a5f3fc;">🗂️ Saved images live in Tab 6 (Subject-Scoped Image Vault) with live iPad Pen sync.</div>
+          <button type="button" class="btn btn-soft-cyan" onclick="switchStudioTab('vault')">🖼️ Open Image Vault →</button>
+        </div>
+
+        <div id="pdf-staging-card" class="card" style="display:none;border-color:var(--c-emerald-border);">
+          <div class="card-head">
+            <div>
+              <div class="card-title" style="color:#6ee7b7;" id="pdf-staging-count">Extracted Subtopics (0)</div>
+              <div class="card-sub">Uncheck what you want to skip, assign ★ priority, then tap <strong>Proceed &amp; Add Selected</strong> (0 extra API calls).</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn" onclick="selectAllStaged(true)">Select All</button>
+              <button type="button" class="btn" onclick="selectAllStaged(false)">Clear</button>
+              <button type="button" class="btn btn-soft-rose" onclick="clearStagedSubtopics()">Discard</button>
+              <button type="button" class="btn btn-emerald" onclick="commitStagedSubtopics()">✓ Proceed &amp; Add Selected</button>
+            </div>
+          </div>
+          <div id="pdf-staging-list" style="display:flex;flex-direction:column;gap:7px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📝 Text Reference Anchor (BTR / Annotated Notes)</div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;font-weight:800;color:#6ee7b7;">Zero-AI Strict Format (0 API calls · Multi-Subtopic + Classification/Hierarchy):</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn" style="min-height:26px;font-size:10.5px;" onclick="copyStrictNoteTemplate()">📋 Copy Template</button>
+              <button type="button" class="btn btn-soft-cyan" style="min-height:26px;font-size:10.5px;" onclick="copyClassificationPrompt()">🧠 Copy Classification Prompt</button>
+              <button type="button" class="btn btn-indigo" style="min-height:26px;font-size:10.5px;" onclick="copyIniCetMasterPrompt()">📋 Copy INI-CET Master Prompt</button>
+              <button type="button" class="btn" style="min-height:26px;font-size:10.5px;" onclick="validateStrictNotesUI()">✓ Validate Format</button>
+              <button type="button" class="btn" style="min-height:26px;font-size:10.5px;" onclick="previewStrictNotesUI()">👁 Preview</button>
+              <button type="button" class="btn btn-soft-rose" style="min-height:26px;font-size:10.5px;" onclick="clearRefNotesInput()">🧹 Clear Notes</button>
+            </div>
+          </div>
+          <div id="strict-note-template" class="strict-template-box">SUBTOPIC: Subarachnoid Hemorrhage | SUBJECT: General Medicine | TOPIC: Cerebrovascular Disease | STARS: 3 | SOURCE_PDF: Chapter.pdf
+- FACT: Berry aneurysm MC at ACom (ADPKD) | CUE: ACom berry ADPKD | HINT: MC site &amp; link? | PATCH: ACom + ADPKD | IMG: P04_I02
+- CLASS: Aneurysm &gt; Common sites &gt; ACom | CUE: Aneurysm common site | HINT: Most common site? | PATCH: ACom | IMG: P04_I02
+- TRAP: CSW uses Normal Saline, NOT fluid restriction | CUE: CSW NS no restrict | HINT: Why no restriction? | PATCH: Hypovolemia triggers vasospasm
+
+---
+SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STARS: 3 | SOURCE_PDF: Chapter.pdf
+- CLASS: Boundaries &gt; Superior: Caudate process &gt; Inferior: D1 | CUE: Winslow walls | HINT: Superior &amp; inferior? | PATCH: Caudate above, D1 below | IMG: P07_I01</div>
+          <textarea id="ref-notes-input" class="editor-textarea" style="min-height:130px;" placeholder="Paste one or multiple SUBTOPIC blocks (separated by --- or blank lines) with - FACT:, - TRAP:, - BRIDGE:, - CLASS: (or • bullets)..."></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn" onclick="clearRefNotesInput()">Clear</button>
+            <button type="button" class="btn btn-soft-cyan" onclick="extractPuzzleFromRefNotes()">✨ Build Puzzle from Notes</button>
+          </div>
+        </div>
+      
         </div>
       </section>
 
@@ -1294,129 +1455,7 @@
 </script>
 
 <!-- TAB 1: SOURCE PDF + LOCAL IMAGE EXTRACTION -->
-      <section id="pane-pdf" class="tab-pane">
-        <div class="card">
-          <div class="card-head">
-            <div class="card-title">📄 Source PDF — Local Extraction &amp; Image Vault</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v12-prompt1','Prompt 1 (Zero-Skip PDF)')">📋 Copy Prompt 1 (Zero-Skip)</button>
-              <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="v12CopyPrompt('v11-prompt2','Prompt 2 (Multi-PDF Update)')">📋 Copy Prompt 2 (Update/Review)</button>
-              <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.copyImagePrompt()">🖼️ Copy Image Manifest Prompt</button>
-            </div>
-          </div>
-          <div class="card-sub">Zero-AI local image extractor (<b>skip if your topic has no images</b> — go straight to <b>2. Knowledge Engine</b> for JSON import). Select each original PDF here to extract embedded images locally, crop vector/page diagrams when needed, classify each image by subject/topic, then save to the Image Vault. Repeat for every PDF; keep each image distinct and retain its PDF name and page number. JSON image records provide metadata/links, not the original pixel assets.</div>
-          <label class="pdf-dropzone" for="pdf-file-input">
-            <div style="font-size:24px;">📑</div>
-            <div style="font-size:13px;font-weight:800;">Tap to Pick a Topic / Chapter PDF (&le;14.5 MB)</div>
-            <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" style="display:none;" onchange="INICET_PDF_UI.selectPdf(event)" />
-          </label>
-          <div id="pdf-meta-bar" class="pdf-meta-bar" style="display:none;">
-            <div><strong id="pdf-file-name" style="color:#c7d2fe;">No PDF</strong> <span id="pdf-file-size" style="color:var(--text-muted);"></span></div>
-            <div style="display:flex;gap:7px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-soft-rose" id="pdf-act-clear-source" onclick="INICET_PDF_UI.run(this, 'clear-source', () => clearSelectedPdf())">✕ Clear PDF</button>
-              <button type="button" class="btn btn-soft-rose" id="pdf-act-clear-manifest" onclick="INICET_PDF_UI.run(this, 'clear-manifest', () => clearImportedManifest())">✕ Clear Manifest</button>
-              <button type="button" class="btn btn-indigo" id="pdf-act-extract-tagged" onclick="INICET_PDF_UI.run(this, 'extract-tagged', () => extractTaggedImages())">🏷️ Extract Tagged Preview (Legacy)</button>
-              <button type="button" class="btn" id="pdf-act-open-manifest" onclick="INICET_PDF_UI.openManifestPicker()">📋 Import JSON Manifest</button>
-              <input id="image-manifest-file" type="file" accept="application/json,.json" style="display:none" onchange="INICET_PDF_UI.importManifest(event)" />
-              <button type="button" class="btn btn-amber" id="pdf-act-extract-raster" onclick="INICET_PDF_UI.run(this, 'extract-raster', () => extractPdfImagesZeroAI())">🖼️ Stage Raster Images (No API; no save)</button>
-              <button type="button" class="btn btn-emerald" id="pdf-act-extract-validate-save" onclick="INICET_PDF_UI.extractValidateSave(this)">🧩 Extract → Validate → Save to Vault</button>
-              <button type="button" class="btn btn-indigo" id="pdf-act-link-puzzle" onclick="INICET_PDF_UI.run(this, 'link-puzzle', () => INICET_V1920.linkToActivePuzzlePrompt())">🔗 Link Vault Image to Puzzle</button>
-              <button id="v192-selftest-button" type="button" class="btn btn-soft">🧪 Test Image → Vault → Puzzle Contracts</button>
-              <button id="v191-pdf-text-run" type="button" class="btn btn-indigo" onclick="INICET_PDF_UI.run(this, 'extract-text-provenance', () => runV191PdfTextPipeline())">📝 Extract PDF Text → Provenance (Staging)</button>
-            </div>
-          </div>
-        </div>
-        <pre id="pdf-actor-status" role="status" aria-live="polite" style="white-space:pre-wrap;margin:8px 0;color:var(--text-muted);">PDF ingestion controls ready.</pre>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
-          <button type="button" id="pdf-act-run-ingestion-diagnostics" class="btn btn-soft" onclick="INICET_PDF_UI.run(this,'ingestion-diagnostics',()=>INICET_PDF_UI.runDiagnostics())">Run PDF ingestion diagnostics</button>
-          <button type="button" id="pdf-act-run-unified-contract-test" class="btn btn-soft" onclick="INICET_PDF_UI.run(this,'unified-contract-test',()=>INICET_PDF_UI.testUnifiedContracts())">Test unified PDF contracts</button>
-        </div>
-        <pre id="pdf-ingestion-diagnostics-output" style="white-space:pre-wrap;overflow-wrap:anywhere;">Diagnostics not run.</pre>
-        <div class="card" style="margin-top:10px;"><div class="card-title">V19.1 PDF Text & Provenance Staging</div><pre id="v191-pdf-text-output" style="white-space:pre-wrap">Select a PDF, then run the new staging button. No canonical write occurs.</pre></div>
-
-        <div id="pdf-image-staging-card" class="card" style="display:none;border-color:var(--c-amber-border);">
-          <div class="card-head">
-            <div>
-              <div class="card-title" style="color:#fde68a;" id="pdf-img-staging-title">🖼️ Extracted PDF Images (0 API Calls)</div>
-              <div class="card-sub">PDF/JSON manifest classifications are applied per image. Missing metadata stays Unclassified; the active puzzle never overwrites the PDF's subject, topic or subtopic.</div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn" id="pdf-act-select-all" onclick="INICET_PDF_UI.run(this, 'select-all', () => setAllStagedImages(true))">Select All</button>
-              <button type="button" class="btn" id="pdf-act-deselect-all" onclick="INICET_PDF_UI.run(this, 'deselect-all', () => setAllStagedImages(false))">Deselect All</button>
-              <button type="button" class="btn" id="pdf-act-crop-page" onclick="INICET_PDF_UI.run(this, 'crop-page', () => openManualPdfCropPrompt())">✂️ Crop Page</button>
-              <button type="button" class="btn btn-soft-rose" id="pdf-act-discard-staged" onclick="INICET_PDF_UI.run(this, 'discard-staged', () => discardStagedPdfImages())">Discard</button>
-              <button type="button" class="btn btn-emerald" id="pdf-act-save-selected" onclick="INICET_PDF_UI.saveSelected(this)">💾 Save Selected to Local Vault</button>
-            </div>
-          </div>
-          <div id="pdf-img-staging-grid" class="vault-grid"></div>
-          <pre id="v192-image-pipeline-output" style="white-space:pre-wrap;margin-top:12px">V19.2 image pipeline has not run.</pre>
-        </div>
-
-        <div id="tagged-images-card" class="card" style="display:none;border-color:var(--c-indigo-border);">
-          <div class="card-head">
-            <div>
-              <div class="card-title" style="color:#c7d2fe;" id="tagged-images-title">🏷️ Tagged PDF Images (0)</div>
-              <div class="card-sub">Normalized IDs from /ImageTagManifest or reading order (P02_I01). Trailing manifest index page auto-skipped.</div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn" id="pdf-act-copy-tag-list" onclick="INICET_PDF_UI.run(this, 'copy-tag-list', () => copyTaggedImageIdList())">📋 Copy Tag List</button>
-              <button type="button" class="btn" id="pdf-act-copy-extraction-prompt" onclick="INICET_PDF_UI.run(this, 'copy-extraction-prompt', () => copyPdfImageExtractionPrompt())">🧠 Copy PDF + Image Prompt</button>
-              <button type="button" class="btn" id="pdf-act-preview-merge" onclick="INICET_PDF_UI.run(this, 'preview-merge', () => previewManualMergeImages())">👁 Preview Merge</button>
-              <button type="button" class="btn btn-emerald" id="pdf-act-legacy-merge" disabled title="Disabled: use the ADP-006 guarded image allocation workflow.">🔗 Legacy Merge disabled — use guarded allocation</button>
-            </div>
-          </div>
-          <div id="merge-status-bar" class="merge-status-bar" style="display:none;"></div>
-          <div id="tagged-images-grid" class="tagged-img-grid"></div>
-        </div>
-
-        <div class="pdf-meta-bar" style="border-color:var(--c-cyan-border);">
-          <div id="tab1-vault-summary" style="font-weight:700;color:#a5f3fc;">🗂️ Saved images live in Tab 6 (Subject-Scoped Image Vault) with live iPad Pen sync.</div>
-          <button type="button" class="btn btn-soft-cyan" onclick="switchStudioTab('vault')">🖼️ Open Image Vault →</button>
-        </div>
-
-        <div id="pdf-staging-card" class="card" style="display:none;border-color:var(--c-emerald-border);">
-          <div class="card-head">
-            <div>
-              <div class="card-title" style="color:#6ee7b7;" id="pdf-staging-count">Extracted Subtopics (0)</div>
-              <div class="card-sub">Uncheck what you want to skip, assign ★ priority, then tap <strong>Proceed &amp; Add Selected</strong> (0 extra API calls).</div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn" onclick="selectAllStaged(true)">Select All</button>
-              <button type="button" class="btn" onclick="selectAllStaged(false)">Clear</button>
-              <button type="button" class="btn btn-soft-rose" onclick="clearStagedSubtopics()">Discard</button>
-              <button type="button" class="btn btn-emerald" onclick="commitStagedSubtopics()">✓ Proceed &amp; Add Selected</button>
-            </div>
-          </div>
-          <div id="pdf-staging-list" style="display:flex;flex-direction:column;gap:7px;"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">📝 Text Reference Anchor (BTR / Annotated Notes)</div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:11px;font-weight:800;color:#6ee7b7;">Zero-AI Strict Format (0 API calls · Multi-Subtopic + Classification/Hierarchy):</span>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn" style="min-height:26px;font-size:10.5px;" onclick="copyStrictNoteTemplate()">📋 Copy Template</button>
-              <button type="button" class="btn btn-soft-cyan" style="min-height:26px;font-size:10.5px;" onclick="copyClassificationPrompt()">🧠 Copy Classification Prompt</button>
-              <button type="button" class="btn btn-indigo" style="min-height:26px;font-size:10.5px;" onclick="copyIniCetMasterPrompt()">📋 Copy INI-CET Master Prompt</button>
-              <button type="button" class="btn" style="min-height:26px;font-size:10.5px;" onclick="validateStrictNotesUI()">✓ Validate Format</button>
-              <button type="button" class="btn" style="min-height:26px;font-size:10.5px;" onclick="previewStrictNotesUI()">👁 Preview</button>
-              <button type="button" class="btn btn-soft-rose" style="min-height:26px;font-size:10.5px;" onclick="clearRefNotesInput()">🧹 Clear Notes</button>
-            </div>
-          </div>
-          <div id="strict-note-template" class="strict-template-box">SUBTOPIC: Subarachnoid Hemorrhage | SUBJECT: General Medicine | TOPIC: Cerebrovascular Disease | STARS: 3 | SOURCE_PDF: Chapter.pdf
-- FACT: Berry aneurysm MC at ACom (ADPKD) | CUE: ACom berry ADPKD | HINT: MC site &amp; link? | PATCH: ACom + ADPKD | IMG: P04_I02
-- CLASS: Aneurysm &gt; Common sites &gt; ACom | CUE: Aneurysm common site | HINT: Most common site? | PATCH: ACom | IMG: P04_I02
-- TRAP: CSW uses Normal Saline, NOT fluid restriction | CUE: CSW NS no restrict | HINT: Why no restriction? | PATCH: Hypovolemia triggers vasospasm
-
----
-SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STARS: 3 | SOURCE_PDF: Chapter.pdf
-- CLASS: Boundaries &gt; Superior: Caudate process &gt; Inferior: D1 | CUE: Winslow walls | HINT: Superior &amp; inferior? | PATCH: Caudate above, D1 below | IMG: P07_I01</div>
-          <textarea id="ref-notes-input" class="editor-textarea" style="min-height:130px;" placeholder="Paste one or multiple SUBTOPIC blocks (separated by --- or blank lines) with - FACT:, - TRAP:, - BRIDGE:, - CLASS: (or • bullets)..."></textarea>
-          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn" onclick="clearRefNotesInput()">Clear</button>
-            <button type="button" class="btn btn-soft-cyan" onclick="extractPuzzleFromRefNotes()">✨ Build Puzzle from Notes</button>
-          </div>
-        </div>
-      </section>
+      <section id="pane-pdf" class="tab-pane" style="display:none!important;"></section>
 
       <!-- TAB 2: RECORD & TRANSCRIPT -->
       <section id="pane-transcript" class="tab-pane">
@@ -1558,114 +1597,121 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
 
       <!-- TAB 4: RECALL & FACT-CHECK -->
       <section id="pane-recall" class="tab-pane">
-        <div class="rev-mode-bar">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button type="button" id="btn-eval-self" class="btn btn-cyan" onclick="setRevisionEvalMode('self')">🎚️ Self-Compare (Zero-API)</button>
-            <button type="button" class="btn btn-soft-amber" onclick="INICET_FLOW.toggleInlineBlindRecBar()" title="Jump to recorder in Uninterrupted Revision mode">🎙️ Record Blind Recall</button>
-            <button type="button" id="btn-toggle-ibq-captions" class="btn" onclick="INICET_FLOW.toggleIbqCaptions()" title="Hide/blur image captions during blind IBQ recall">🙈 Hide Captions</button>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <span id="badge-ai-score" class="pill-mini pill-empty">AI: --</span>
-            <span id="badge-self-score" class="pill-mini pill-patch">Self: --</span>
-            <button type="button" class="btn btn-soft-cyan" onclick="togglePuzzleDrawer()">🧩 Pieces Drawer</button>
-          </div>
-        </div>
-
-        <div id="recall-optional-nudge" style="display:none;padding:8px 11px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid var(--c-amber-border);font-size:11.5px;color:#fde68a;">
-          💡 <b>Optional:</b> Tap <b>🎙️ Record Blind Recall</b> above if you want to record yourself first, or grade directly below against your Primary Audio/Transcript.
-        </div>
-        <div id="inline-blind-rec-bar" style="display:none;padding:10px 12px;border-radius:11px;background:rgba(15,23,42,0.95);border:1px solid var(--c-cyan-border);gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button type="button" id="inline-recall-mic-btn" class="btn btn-rose" onclick="INICET_FLOW.toggleInlineBlindRec()">🎙️ Start Blind Recall Recording</button>
-            <span id="inline-recall-timer" style="font-family:monospace;font-weight:800;color:#fde68a;">00:00</span>
-          </div>
-          <span style="font-size:11px;color:#94a3b8;">Saves directly to Latest Revision player for side-by-side comparison.</span>
-        </div>
-        <div class="rev-audio-dock" id="rev-audio-dock" style="display:grid;">
-          <div class="audio-strip amber">
-            <div style="font-size:11px;font-weight:800;color:#fde68a;">🟠 Primary / Saved Patch Audio</div>
-            <audio id="rev-primary-player" controls style="width:100%;height:34px;"></audio>
-          </div>
-          <div class="audio-strip cyan">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <div style="font-size:11px;font-weight:800;color:#67e8f9;">🔵 Latest Revision / Blind Recall Audio</div>
-              <button type="button" class="btn btn-soft-rose" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_FLOW.clearBlindRecall()">🗑 Clear</button>
-            </div>
-            <audio id="rev-latest-player" controls style="width:100%;height:34px;"></audio>
-          </div>
-        </div>
-
-        <div id="self-compare-panel" class="notched-slider-card" style="display:none;">
+        <!-- Blind Recall Recorder — Exact order: Start · Pause · Complete · Clear -->
+        <div class="card" id="recall-recorder-card" style="border-color:var(--c-cyan-border);gap:10px;">
           <div class="card-head">
-            <div style="font-size:12.5px;font-weight:800;color:#67e8f9;">🎚️ Self-Compare Confidence Stamp (Zero AI Calls)</div>
-            <span id="self-tier-label" class="pill-mini pill-amber">Untested</span>
-          </div>
-          <input id="self-notched-slider" class="notched-range" type="range" min="0" max="8" step="1" value="4" oninput="onNotchedSliderChange(this.value)" />
-          <div class="notch-labels"><span>15%</span><span>28%</span><span>57%</span><span>67%</span><span>70%</span><span>80%</span><span>88%</span><span>95%</span><span>100%</span></div>
-          <div style="font-size:12px;color:var(--text-muted);margin-top:9px;">Compare each knowledge unit with the Primary Teach-Out. Mark what you independently recalled before revealing the reference.</div>
-          <div id="self-compare-items" style="display:grid;gap:8px;margin-top:10px;"></div>
-          <button type="button" class="btn btn-emerald" style="width:100%;margin-top:10px;" onclick="saveSelfCompareAssessment()">✓ Save self-comparison assessment</button>
-          <div id="self-compare-result" aria-live="polite" style="font-size:12px;margin-top:8px;"></div>
-          <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-            <span style="font-size:11px;font-weight:800;color:#a5f3fc;">Manual FSRS-6 Grade (updates due schedule immediately):</span>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-soft-rose" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(1)">1 · Again</button>
-              <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(2)">2 · Hard</button>
-              <button type="button" class="btn btn-emerald" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(3)">3 · Good</button>
-              <button type="button" class="btn btn-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(4)">4 · Easy</button>
+            <div>
+              <div class="card-title">🙈 Blind Recall Recorder (Zero-API)</div>
+              <div class="card-sub">Recall everything aloud with the puzzle hidden. Columns below stay hidden until you click <b>✓ Complete</b>.</div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <span id="recall-rec-status" class="pill-mini pill-empty">Ready</span>
+              <span id="badge-self-score" class="pill-mini pill-patch">Self: --</span>
+              <button type="button" id="btn-toggle-ibq-captions" class="btn" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.toggleIbqCaptions()" title="Blur/show image captions during blind IBQ recall">🙈 Hide Captions</button>
             </div>
           </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="rc-btn-start" class="btn btn-rose" style="min-height:38px;padding:0 14px;" onclick="INICET_FLOW.rcStart()">🎙️ Start</button>
+            <button type="button" id="rc-btn-pause" class="btn btn-soft-amber" style="min-height:38px;padding:0 14px;" onclick="INICET_FLOW.rcPause()" disabled>⏸ Pause</button>
+            <button type="button" id="rc-btn-complete" class="btn btn-emerald" style="min-height:38px;padding:0 14px;" onclick="INICET_FLOW.rcComplete()">✓ Complete</button>
+            <button type="button" id="rc-btn-clear" class="btn" style="min-height:38px;padding:0 14px;" onclick="INICET_FLOW.rcClear()">🗑 Clear</button>
+            <span id="rc-timer" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;font-weight:900;color:#fde68a;margin-left:auto;">00:00</span>
+          </div>
+          <audio id="rc-preview-player" controls style="width:100%;height:34px;display:none;"></audio>
         </div>
 
-        <div id="socratic-section" class="socratic-box" style="display:none;">
-          <div class="card-head">
-            <div style="font-size:12.5px;font-weight:900;color:#fda4af;" id="socratic-counter">🎯 Rapid Patch</div>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn" onclick="escalateHintLevel()">💡 4-Word Cue</button>
-              <button type="button" class="btn btn-soft-amber" onclick="revealCurrentMissingPiece()">Reveal &amp; Next</button>
+        <div id="recall-blind-gate" class="card" style="text-align:center;padding:28px 18px;border-style:dashed;border-color:var(--c-amber-border);background:rgba(15,23,42,0.72);">
+          <div style="font-size:28px;margin-bottom:6px;">🙈</div>
+          <div style="font-size:14px;font-weight:800;color:#fde68a;">Puzzle Hidden Until Blind Recall Is Complete</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Tap <b>🎙️ Start</b> to record your blind recall (use <b>⏸ Pause</b> if needed), then tap <b>✓ Complete</b> to reveal the Primary Audio, Transcript, Puzzle Pieces, and Grading below.</div>
+          <div style="font-size:11px;color:#64748b;margin-top:6px;">Tapping <b>🗑 Clear</b> discards the recording completely — nothing is saved anywhere.</div>
+        </div>
+
+        <!-- Hidden until ✓ Complete is clicked for this puzzle -->
+        <div id="recall-revealed-section" style="display:none;flex-direction:column;gap:14px;">
+          <div class="rev-audio-dock" id="rev-audio-dock" style="display:grid;">
+            <div class="audio-strip amber">
+              <div style="font-size:11px;font-weight:800;color:#fde68a;">🟠 Primary / Merged Patch Audio</div>
+              <audio id="rev-primary-player" controls style="width:100%;height:34px;"></audio>
+            </div>
+            <div class="audio-strip cyan">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <div style="font-size:11px;font-weight:800;color:#67e8f9;">🔵 Your Completed Blind Recall Audio</div>
+                <button type="button" class="btn btn-soft-rose" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="INICET_FLOW.rcClear()">🗑 Clear</button>
+              </div>
+              <audio id="rev-latest-player" controls style="width:100%;height:34px;"></audio>
             </div>
           </div>
-          <div id="socratic-question-text" style="font-size:13px;font-weight:700;"></div>
-          <div id="socratic-cue-text" style="display:none;font-size:12px;font-weight:800;color:#fde68a;"></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="hint-rec-btn" class="btn btn-cyan" onclick="toggleHintRecording()">🎙️ Rapid Voice Patch</button>
-            <input id="hint-text-input" class="form-control" style="flex:1;min-width:180px;" type="text" placeholder="Type or record rapid patch..." />
-            <button type="button" class="btn btn-emerald" onclick="verifyHintAnswer()">✓ Check</button>
-          </div>
-        </div>
 
-        <div class="rev-split-canvas">
-          <div>
-            <div style="font-size:11px;font-weight:800;color:#fde68a;margin-bottom:5px;">📜 PRIMARY TRANSCRIPT (FULL READING)</div>
-            <div id="rev-primary-transcript-box" class="primary-transcript-pane">No primary transcript yet.</div>
-          </div>
-          <div class="scratchpad-card">
+          <div id="self-compare-panel" class="notched-slider-card" style="display:flex;">
             <div class="card-head">
-              <div style="font-size:12px;font-weight:800;color:#6ee7b7;">📝 Ephemeral Addendum Scratchpad (Auto-Clears on Subtopic Switch)</div>
+              <div style="font-size:13px;font-weight:900;color:#67e8f9;">🎯 Grade Each Puzzle Piece → Auto-Schedule FSRS-6</div>
+              <span id="self-tier-label" class="pill-mini pill-amber">Untested</span>
+            </div>
+            <div class="grading-guide-box">
+              <strong>How to Grade:</strong>
+              <span><b style="color:#fda4af;">&lt;50%</b> (or critical miss &lt;60%) → <b>1 · Again</b></span>
+              <span><b style="color:#fde68a;">50–69%</b> → <b>2 · Hard</b></span>
+              <span><b style="color:#6ee7b7;">70–89%</b> → <b>3 · Good</b></span>
+              <span><b style="color:#67e8f9;">90–100%</b> → <b>4 · Easy</b></span>
+            </div>
+            <input id="self-notched-slider" class="notched-range" type="range" min="0" max="8" step="1" value="4" oninput="onNotchedSliderChange(this.value)" />
+            <div class="notch-labels"><span>15%</span><span>28%</span><span>57%</span><span>67%</span><span>70%</span><span>80%</span><span>88%</span><span>95%</span><span>100%</span></div>
+            <div id="self-compare-items" style="display:grid;gap:8px;margin-top:8px;"></div>
+            <button type="button" class="btn btn-emerald" style="width:100%;margin-top:8px;min-height:38px;font-size:12.5px;" onclick="saveSelfCompareAssessment()">✓ Save Recall Grade &amp; Schedule FSRS-6</button>
+            <div id="self-compare-result" aria-live="polite" style="font-size:12px;margin-top:6px;"></div>
+            <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11px;font-weight:800;color:#a5f3fc;">Manual FSRS-6 Override:</span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" id="btn-scratch-voice" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="toggleScratchpadVoiceNote()">🎙️ Voice Note</button>
-                <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="clearEphemeralScratchpad()">Clear</button>
+                <button type="button" class="btn btn-soft-rose" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(1)">1 · Again</button>
+                <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(2)">2 · Hard</button>
+                <button type="button" class="btn btn-emerald" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(3)">3 · Good</button>
+                <button type="button" class="btn btn-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.applyManualFsrs(4)">4 · Easy</button>
               </div>
             </div>
-            <textarea id="ephemeral-scratchpad-input" class="editor-textarea" style="min-height:95px;" placeholder="Type addendum, AI explanation, or QBank trap delta — then swipe open the Pieces Drawer to paste into any piece..." oninput="activeScratchpadText = this.value"></textarea>
           </div>
-        </div>
 
-        <div id="audit-primary-box" class="audit-banner" style="display:none;"></div>
-        <div id="audit-revision-box" class="audit-banner" style="display:none;"></div>
-        <div id="below-70-alert" class="audit-banner warn" style="display:none;"></div>
-        <div id="recall-breakdown-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-        <div id="recovery-card-recall" class="recovery-card"></div>
+          <div id="socratic-section" class="socratic-box" style="display:none;">
+            <div class="card-head">
+              <div style="font-size:12.5px;font-weight:900;color:#fda4af;" id="socratic-counter">🎯 Rapid Patch</div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn" onclick="escalateHintLevel()">💡 4-Word Cue</button>
+                <button type="button" class="btn btn-soft-amber" onclick="revealCurrentMissingPiece()">Reveal &amp; Next</button>
+              </div>
+            </div>
+            <div id="socratic-question-text" style="font-size:13px;font-weight:700;"></div>
+            <div id="socratic-cue-text" style="display:none;font-size:12px;font-weight:800;color:#fde68a;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="hint-rec-btn" class="btn btn-cyan" onclick="toggleHintRecording()">🎙️ Rapid Voice Patch</button>
+              <input id="hint-text-input" class="form-control" style="flex:1;min-width:180px;" type="text" placeholder="Type or record rapid patch..." />
+              <button type="button" class="btn btn-emerald" onclick="verifyHintAnswer()">✓ Check</button>
+            </div>
+          </div>
+
+          <div class="rev-split-canvas">
+            <div>
+              <div style="font-size:11px;font-weight:800;color:#fde68a;margin-bottom:5px;">📜 PRIMARY TRANSCRIPT (FULL READING)</div>
+              <div id="rev-primary-transcript-box" class="primary-transcript-pane">No primary transcript yet.</div>
+            </div>
+            <div class="scratchpad-card">
+              <div class="card-head">
+                <div style="font-size:12px;font-weight:800;color:#6ee7b7;">📝 Quick Addendum Note (Auto-Clears on Subtopic Switch)</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" id="btn-scratch-voice" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="toggleScratchpadVoiceNote()">🎙️ Voice Note</button>
+                  <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="clearEphemeralScratchpad()">Clear</button>
+                </div>
+              </div>
+              <textarea id="ephemeral-scratchpad-input" class="editor-textarea" style="min-height:85px;" placeholder="Jot down any missed detail, trap, or correction from this recall session…"></textarea>
+            </div>
+          </div>
+
+          <div id="audit-primary-box" class="audit-banner" style="display:none;"></div>
+          <div id="audit-revision-box" class="audit-banner" style="display:none;"></div>
+          <div id="below-70-alert" class="audit-banner warn" style="display:none;"></div>
+          <div id="recall-breakdown-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div id="recovery-card-recall" class="recovery-card"></div>
+        </div>
       </section>
-
-      <button type="button" id="drawer-edge-handle" class="drawer-handle" onclick="togglePuzzleDrawer()">🧩 PIECES</button>
-      <aside id="rev-puzzle-drawer" class="puzzle-drawer" aria-label="Editable Puzzle Pieces Drawer">
-        <div class="card-head" style="padding:12px 14px;border-bottom:1px solid var(--border-subtle);">
-          <div style="font-size:13px;font-weight:900;color:#67e8f9;">🧩 Editable Puzzle Column</div>
-          <button type="button" class="btn" onclick="togglePuzzleDrawer(false)">✕ Close</button>
-        </div>
-        <div id="drawer-pieces-list" class="drawer-body"></div>
-      </aside>
 
       <!-- TAB 5: COLLAPSIBLE REVISION, GOALS & LMR STUDIO -->
       <section id="pane-revision" class="tab-pane">
@@ -2961,7 +3007,7 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
       document.getElementById('tree-scroll').innerHTML = html || '<div style="font-size:11.5px;color:var(--text-muted);padding:10px;">No topics match current filter.</div>';
     }
 
-    function selectPuzzle(id) {
+    function selectPuzzle(id) { if (window.INICET_FLOW?.syncRecallGate) setTimeout(() => window.INICET_FLOW.syncRecallGate(), 0);
       if (isRecordingStudio) return showToast('Stop recording first.');
       selectedPuzzleId = id; studySession.sloppyPrimarySec = null; studySession.penalizedRevPuzzleId = null;
       const p = getActivePuzzle(); if (p) { const b = getSubjectBlock(p.subject); if (b !== activeBlock) switchExamBlock(b); }
@@ -4535,7 +4581,25 @@ Return STRICT JSON: {"medicallyAccurate":true,"overallFeedback":"...","factualEr
       const selfList = document.getElementById('self-compare-items');
       if (selfList) {
         const saved = new Map((p.selfCompareAudit?.pieceResults || []).map(r => [r.pieceId, r.status]));
-        selfList.innerHTML = (p.pieces || []).map((pc, i) => `<div class="card" style="padding:9px;display:grid;gap:6px;"><div style="font-size:12px;font-weight:750;">${i+1}. ${escapeHTML(pc.fact || 'Knowledge unit')}</div><div style="font-size:10px;color:var(--text-muted);">${escapeHTML(pc.cognitiveLevel || 'unclassified')} · ${escapeHTML(pc.knowledgeType || 'unclassified')} · ${pc.clinicalCriticality === 'critical' ? 'CRITICAL' : escapeHTML(pc.clinicalCriticality || 'routine')}</div><select class="form-control self-compare-status" data-piece-id="${escapeJsAttr(pc.id)}" style="min-height:34px;"><option value="unmarked" ${!saved.has(pc.id)?'selected':''}>Choose your result…</option><option value="matched" ${saved.get(pc.id)==='matched'?'selected':''}>Recalled correctly</option><option value="partial" ${saved.get(pc.id)==='partial'?'selected':''}>Partially recalled</option><option value="missed" ${saved.get(pc.id)==='missed'?'selected':''}>Missed / incorrect</option><option value="not_assessed" ${saved.get(pc.id)==='not_assessed'?'selected':''}>Not assessed</option></select><details><summary style="font-size:11px;cursor:pointer;">Reveal primary reference</summary><div style="font-size:11px;margin-top:6px;">${escapeHTML(pc.patchScript || pc.fact || '')}</div></details></div>`).join('') || '<div style="font-size:12px;color:var(--text-muted);">Build a Master Puzzle first.</div>';
+        selfList.innerHTML = (p.pieces || []).map((pc, i) => {
+          const st = saved.get(pc.id) || 'unmarked';
+          return `<div class="card" style="padding:10px;display:grid;gap:7px;">
+            <div style="font-size:12.5px;font-weight:800;color:#f8fafc;">${i+1}. ${escapeHTML(pc.fact || 'Knowledge unit')}</div>
+            <div style="font-size:10px;color:var(--text-muted);">${escapeHTML(pc.cue || '')}${pc.clinicalCriticality === 'critical' ? ' · <b style="color:#fda4af;">CRITICAL</b>' : ''}</div>
+            <div class="grade-btn-row" data-piece-id="${escapeJsAttr(pc.id)}">
+              <button type="button" class="grade-chip ${st==='missed'?'active-missed':''}" onclick="INICET_FLOW.setPieceGrade('${escapeJsAttr(pc.id)}','missed',this)">❌ Missed</button>
+              <button type="button" class="grade-chip ${st==='partial'?'active-partial':''}" onclick="INICET_FLOW.setPieceGrade('${escapeJsAttr(pc.id)}','partial',this)">🟡 Partially Correct</button>
+              <button type="button" class="grade-chip ${st==='matched'?'active-matched':''}" onclick="INICET_FLOW.setPieceGrade('${escapeJsAttr(pc.id)}','matched',this)">✅ Correct</button>
+            </div>
+            <select class="self-compare-status" data-piece-id="${escapeJsAttr(pc.id)}" style="display:none;">
+              <option value="unmarked" ${st==='unmarked'?'selected':''}></option>
+              <option value="matched" ${st==='matched'?'selected':''}></option>
+              <option value="partial" ${st==='partial'?'selected':''}></option>
+              <option value="missed" ${st==='missed'?'selected':''}></option>
+            </select>
+            <details><summary style="font-size:11px;cursor:pointer;color:#67e8f9;">Reference / Patch Script</summary><div style="font-size:11.5px;margin-top:5px;color:#cbd5e1;">${escapeHTML(pc.patchScript || pc.fact || '')}</div></details>
+          </div>`;
+        }).join('') || '<div style="font-size:12px;color:var(--text-muted);">No puzzle pieces yet. Build a puzzle in <b>2. Puzzle</b> first.</div>';
       }
       const selfResult = document.getElementById('self-compare-result');
       if (selfResult) selfResult.textContent = p.selfCompareAudit ? `Last self-assessment: ${p.selfCompareAudit.weightedOverallScore ?? '—'}% · ${p.selfCompareAudit.pieceResults?.length || 0} units assessed.` : '';
@@ -4559,10 +4623,7 @@ Return STRICT JSON: {"medicallyAccurate":true,"overallFeedback":"...","factualEr
     document.addEventListener('pointerup', e => {
       if (activeStudioTab !== 'recall') return;
       const dx = e.clientX - swipeStartX, dy = e.clientY - swipeStartY;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
-        if (dx < -48 && swipeStartX > window.innerWidth - 60) togglePuzzleDrawer(true);
-        else if (dx > 48) togglePuzzleDrawer(false);
-      }
+      /* Pieces Drawer removed per user preference */
     }, { passive: true });
 
     function runBatch2SelfTests() {
@@ -11337,15 +11398,14 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 (function(root){
   'use strict';
   const STEPS = [
-    { key: 'knowledge',  label: 'Import',          hint: 'JSON / Text import + optional PDF images' },
+    { key: 'knowledge',  label: 'Knowledge Source', hint: 'Unified prompts, JSON/Text import & PDF images' },
     { key: 'puzzle',     label: 'Puzzle',          hint: 'Voice-patch pieces, attach images & promote to Primary' },
     { key: 'recall',     label: 'Recall',          hint: 'Compare vs Primary, blind recall & FSRS grade' },
     { key: 'vault',      label: 'Vault',           hint: 'Subject-scoped Image Vault' },
     { key: 'revision',   label: 'FSRS',            hint: 'Due queue, LMR & GT ledger' }
   ];
   const JUMP_ITEMS = [
-    { title: '📥 1. Import (JSON / Text)',       sub: 'Step 1 · Key 1',          run: () => openImportMode('knowledge') },
-    { title: '📄 1. Import (PDF Images)',        sub: 'Optional image extractor',run: () => openImportMode('pdf') },
+    { title: '📥 1. Knowledge Source',       sub: 'Step 1 · Key 1',          run: () => openImportMode('knowledge') },
     { title: '🧩 2. Puzzle & Patch',             sub: 'Step 2 · Key 2',          run: () => goToStep(1) },
     { title: '🙈 3. Recall & Self-Check',        sub: 'Step 3 · Key 3',          run: () => goToStep(2) },
     { title: '🖼️ 4. Image Vault',                sub: 'Step 4 · Key 4',          run: () => goToStep(3) },
@@ -11375,14 +11435,14 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     const bar = $('import-subtab-bar');
     if (!bar) return;
     const isImp = activeTab === 'knowledge' || activeTab === 'pdf';
-    bar.classList.toggle('visible', isImp);
+    bar.classList.remove('visible');
     $('imp-sub-json')?.classList.toggle('active', activeTab === 'knowledge');
     $('imp-sub-pdf')?.classList.toggle('active', activeTab === 'pdf');
     // Keep 1. Import main tab highlighted for both JSON and PDF sub-modes
     $('stab-knowledge')?.classList.toggle('active', isImp);
   }
   function openImportMode(mode) {
-    const target = mode === 'pdf' ? 'pdf' : 'knowledge';
+    const target = 'knowledge';
     if (root.document.body.classList.contains('cc-mode')) {
       root.INICET_COMMAND_CENTER?.openClassic(target);
     } else if (typeof root.switchStudioTab === 'function') {
@@ -11390,8 +11450,9 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     } else if (typeof switchStudioTab === 'function') {
       switchStudioTab(target);
     }
-    syncImportSubBar(target);
+    syncImportSubBar('knowledge');
     updateFlowBar(0);
+    if (mode === 'pdf') setTimeout(() => $('ks-pdf-images-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
   function toggleFocusBar() {
     const on = root.document.body.classList.toggle('show-focus-bar');
@@ -11818,7 +11879,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         const idx = tab === 'pdf' ? 0 : STEPS.findIndex(s => s.key === tab);
         if (idx >= 0) updateFlowBar(idx);
         syncImportSubBar(tab);
-        if (tab === 'recall' && typeof setRevisionEvalMode === 'function') setRevisionEvalMode('self');
+        if (tab === 'recall') { syncRecallGate(); }
         if (tab === 'revision') renderFsrsQueue();
         return res;
       };
@@ -12105,6 +12166,154 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
+
+  // === Blind Recall Recorder (Start · Pause · Complete · Clear) ===
+  // Saves audio ONLY on ✓ Complete; 🗑 Clear wipes everything without saving anywhere.
+  let rcRecorder = null, rcStream = null, rcChunks = [], rcPendingBlob = null, rcPreviewUrl = null;
+  let rcTimerId = null, rcSecs = 0, rcPaused = false, rcRevealedPuzzleId = null;
+
+  function rcFmt(s) { return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+  function rcSetUi(state) {
+    const startBtn = $('rc-btn-start'), pauseBtn = $('rc-btn-pause'), compBtn = $('rc-btn-complete'), status = $('recall-rec-status');
+    if (startBtn) {
+      startBtn.disabled = state === 'recording' || state === 'paused';
+      startBtn.textContent = state === 'recording' ? '🔴 Recording…' : state === 'paused' ? '⏸ Paused' : '🎙️ Start';
+    }
+    if (pauseBtn) {
+      pauseBtn.disabled = state !== 'recording' && state !== 'paused';
+      pauseBtn.textContent = state === 'paused' ? '▶ Resume' : '⏸ Pause';
+    }
+    if (status) {
+      status.textContent = state === 'recording' ? 'Recording…' : state === 'paused' ? 'Paused' : state === 'completed' ? 'Completed' : 'Ready';
+      status.className = 'pill-mini ' + (state === 'recording' ? 'pill-rose' : state === 'paused' ? 'pill-amber' : state === 'completed' ? 'pill-done' : 'pill-empty');
+    }
+  }
+  function syncRecallGate() {
+    const p = getActivePuz();
+    const revealed = !!(p && rcRevealedPuzzleId === p.id);
+    const gate = $('recall-blind-gate'), sec = $('recall-revealed-section');
+    if (gate) gate.style.display = revealed ? 'none' : 'block';
+    if (sec) sec.style.display = revealed ? 'flex' : 'none';
+    if (revealed && typeof renderRevisionCanvasExtras === 'function') renderRevisionCanvasExtras(p);
+  }
+  function rcStopTracks() {
+    try { rcStream?.getTracks?.().forEach(t => t.stop()); } catch {}
+    rcStream = null;
+  }
+  function rcResetPreview() {
+    const pl = $('rc-preview-player');
+    if (pl) { try { pl.pause(); } catch {} pl.removeAttribute('src'); pl.load(); pl.style.display = 'none'; }
+    if (rcPreviewUrl) { try { URL.revokeObjectURL(rcPreviewUrl); } catch {} rcPreviewUrl = null; }
+  }
+  async function rcStart() {
+    const p = getActivePuz();
+    if (!p) { (typeof showToast === 'function' ? showToast : root.showToast)?.('Select a puzzle first.'); return; }
+    if (rcRecorder && rcRecorder.state !== 'inactive') return;
+    rcChunks = []; rcPendingBlob = null; rcSecs = 0; rcPaused = false;
+    rcResetPreview();
+    if ($('rc-timer')) $('rc-timer').textContent = '00:00';
+    // Keep puzzle hidden while recording blind recall
+    rcRevealedPuzzleId = null;
+    syncRecallGate();
+    try {
+      rcStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = (root.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm')) ? 'audio/webm' : '';
+      rcRecorder = mime ? new MediaRecorder(rcStream, { mimeType: mime }) : new MediaRecorder(rcStream);
+      rcRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) rcChunks.push(ev.data); };
+      rcRecorder.start(250);
+      clearInterval(rcTimerId);
+      rcTimerId = setInterval(() => { if (!rcPaused) { rcSecs++; if ($('rc-timer')) $('rc-timer').textContent = rcFmt(rcSecs); } }, 1000);
+      rcSetUi('recording');
+    } catch (e) {
+      rcStopTracks(); rcRecorder = null; rcSetUi('idle');
+      (typeof showToast === 'function' ? showToast : root.showToast)?.('Mic unavailable — you can still tap ✓ Complete to review & grade.');
+    }
+  }
+  function rcPause() {
+    if (!rcRecorder || rcRecorder.state === 'inactive') return;
+    if (rcRecorder.state === 'recording') {
+      try { rcRecorder.pause(); } catch {}
+      rcPaused = true;
+      rcSetUi('paused');
+    } else if (rcRecorder.state === 'paused') {
+      try { rcRecorder.resume(); } catch {}
+      rcPaused = false;
+      rcSetUi('recording');
+    }
+  }
+  async function rcComplete() {
+    const p = getActivePuz();
+    if (!p) { (typeof showToast === 'function' ? showToast : root.showToast)?.('Select a puzzle first.'); return; }
+    clearInterval(rcTimerId); rcTimerId = null; rcPaused = false;
+    if (rcRecorder && rcRecorder.state !== 'inactive') {
+      const rec = rcRecorder;
+      await new Promise((resolve) => {
+        rec.onstop = () => resolve();
+        try { rec.stop(); } catch { resolve(); }
+      });
+      rcStopTracks();
+      rcRecorder = null;
+      if (rcChunks.length) {
+        rcPendingBlob = new Blob(rcChunks, { type: rec.mimeType || 'audio/webm' });
+        rcChunks = [];
+      }
+    }
+    if (rcPendingBlob) {
+      if (typeof saveBlob === 'function') await saveBlob(`${p.id}__revision_latest`, rcPendingBlob);
+      rcResetPreview();
+      rcPreviewUrl = URL.createObjectURL(rcPendingBlob);
+      const pl = $('rc-preview-player');
+      if (pl) { pl.src = rcPreviewUrl; pl.style.display = 'block'; }
+    }
+    p.revisionRecallCompletedAt = new Date().toISOString();
+    p.revisionTranscript = p.revisionTranscript || '[Blind Recall Completed]';
+    (typeof persistPuzzles === 'function' ? persistPuzzles : root.persistPuzzles)?.();
+    rcRevealedPuzzleId = p.id;
+    rcSetUi('completed');
+    syncRecallGate();
+    if (typeof loadDualRevisionAudio === 'function') await loadDualRevisionAudio(p);
+    (typeof showToast === 'function' ? showToast : root.showToast)?.('Blind recall complete! Primary audio, puzzle pieces & grading revealed.');
+  }
+  async function rcClear() {
+    clearInterval(rcTimerId); rcTimerId = null; rcPaused = false;
+    if (rcRecorder && rcRecorder.state !== 'inactive') {
+      rcRecorder.ondataavailable = null;
+      rcRecorder.onstop = null;
+      try { rcRecorder.stop(); } catch {}
+    }
+    rcStopTracks();
+    rcRecorder = null;
+    rcChunks = [];
+    rcPendingBlob = null;
+    rcSecs = 0;
+    rcResetPreview();
+    if ($('rc-timer')) $('rc-timer').textContent = '00:00';
+    const p = getActivePuz();
+    if (p) {
+      try { if (typeof deleteBlobsFromIDB === 'function') await deleteBlobsFromIDB([`${p.id}__revision_latest`]); } catch {}
+      const revPl = $('rev-latest-player');
+      if (revPl) { try { revPl.pause(); } catch {} revPl.removeAttribute('src'); revPl.load(); }
+      delete p.revisionRecallCompletedAt;
+      delete p.revisionTranscript;
+      delete p.revisionTranscriptDraft;
+      delete p.revisionRecallStatus;
+      (typeof persistPuzzles === 'function' ? persistPuzzles : root.persistPuzzles)?.();
+    }
+    rcRevealedPuzzleId = null;
+    rcSetUi('idle');
+    syncRecallGate();
+    (typeof showToast === 'function' ? showToast : root.showToast)?.('Blind recall cleared — nothing saved.');
+  }
+  function setPieceGrade(pieceId, status, btnEl) {
+    const row = btnEl?.closest?.('.grade-btn-row');
+    if (row) {
+      row.querySelectorAll('.grade-chip').forEach(b => b.classList.remove('active-missed', 'active-partial', 'active-matched'));
+      btnEl.classList.add(status === 'missed' ? 'active-missed' : status === 'partial' ? 'active-partial' : 'active-matched');
+    }
+    const sel = root.document.querySelector(`.self-compare-status[data-piece-id="${CSS.escape(pieceId)}"]`);
+    if (sel) sel.value = status;
+  }
+
   root.INICET_FLOW = Object.freeze({
     prev: () => goToStep(currentStepIndex() - 1),
     next: () => goToStep(currentStepIndex() + 1),
@@ -12135,6 +12344,12 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     parseStructuredTextToPuzzle,
     exportUnifiedBackup,
     importUnifiedBackup,
+    rcStart,
+    rcPause,
+    rcComplete,
+    rcClear,
+    setPieceGrade,
+    syncRecallGate,
     updateFlowBar
   });
 
