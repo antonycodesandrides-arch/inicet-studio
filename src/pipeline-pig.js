@@ -111,14 +111,22 @@
         }
       }
     }
+    let dupContent = 0;
+    try {
+      if (typeof checkPuzzleDuplicates === 'function' && Array.isArray(puzzles) && puzzles.length) {
+        const dr = checkPuzzleDuplicates(puzzles, { scope: 'all' });
+        dupContent = dr.exact;
+      }
+    } catch {}
     if (dupPieceIds) issues.push(`${dupPieceIds} duplicate piece ID(s) detected.`);
     if (missingPatchBlobs) issues.push(`${missingPatchBlobs} piece(s) marked "Patched" have missing audio blobs in IndexedDB.`);
     if (staleMasterKeys) issues.push(`${staleMasterKeys} promoted primary audio key(s) reference deleted/missing blobs.`);
-    const status = (dupPieceIds || missingPatchBlobs || staleMasterKeys) ? 'FAIL' : 'PASS';
+    if (dupContent) issues.push(`${dupContent} exact duplicate puzzle piece(s) found — click 🔍 Check Duplicates in 3. Puzzle.`);
+    const status = (dupPieceIds || missingPatchBlobs || staleMasterKeys) ? 'FAIL' : dupContent ? 'WARN' : 'PASS';
     return {
       name: '3 · Puzzle Builder & Voice Patch Audio',
       status,
-      summary: `${puzzles.length} puzzle(s) · ${totalPieces} piece(s) · ${missingPatchBlobs} missing patch blob(s)`,
+      summary: `${puzzles.length} puzzle(s) · ${totalPieces} piece(s) · ${missingPatchBlobs} missing patch blob(s)${dupContent ? ` · ${dupContent} dup(s)` : ''}`,
       issues
     };
   }
@@ -284,9 +292,21 @@
     .replace(/['’‘]/g, "'")
     .replace(/[^\p{L}\p{N}%+./ -]/gu, ' ')
     .replace(/\s+/g, ' ')
+    .replace(/^[.,;:!?/ -]+|[.,;:!?/ -]+$/g, '')
     .trim();
-  const STOP_WORDS = new Set(['the','and','for','with','from','that','this','are','was','were','have','has','had','not','but','into','over','under','when','what','which','while','where','then','than','also','most','more','less','very','can','may','only','its','their','been','being','used','cause','causes','common']);
-  const toTokens = (norm) => new Set(norm.split(' ').map((w) => w.replace(/^[./+-]+|[./+-]+$/g, '')).filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+  const STOP_WORDS = new Set(['the','and','for','with','from','that','this','are','was','were','have','has','had','but','into','over','under','when','what','which','while','where','then','than','also','most','more','less','very','can','may','only','its','their','been','being','used','cause','causes','common']);
+  const NEG_RE = /\b(?:no|not|without|never|absent|except|contraindicated|negative|positive)\b/g;
+  const NUM_RE = /\b\d+(?:\.\d+)?(?:\s*(?:%|mg|mcg|g|kg|ml|mm|cm|iu|units?|days?|hours?|hrs?|min))?\b/g;
+  const clinicalSig = (norm) => ({
+    neg: (norm.match(NEG_RE) || []).sort().join('|'),
+    num: (norm.match(NUM_RE) || []).sort().join('|')
+  });
+  const hasClinicalDiff = (sigA, sigB) => (sigA.neg !== sigB.neg) || (sigA.num !== sigB.num);
+  const toTokens = (norm) => new Set(
+    norm.split(' ')
+      .map((w) => w.replace(/^[.,;:!?/+-]+|[.,;:!?/+-]+$/g, ''))
+      .filter((w) => w && !STOP_WORDS.has(w) && (w.length >= 3 || /\d/.test(w) || /^(?:no|not|mg|ml|kg|iu|mm|cm|vs)$/.test(w)))
+  );
   const jaccard = (a, b) => {
     if (!a.size || !b.size) return 0;
     let inter = 0;
@@ -316,7 +336,8 @@
           cueNorm,
           raw,
           norm,
-          tokens: toTokens(norm)
+          tokens: toTokens(norm),
+          clin: clinicalSig(norm)
         });
       }
     }
@@ -393,10 +414,12 @@
         if (sc >= 0.55) {
           seenPairs.add(pk);
           const shared = [...a.tokens].filter((t) => b.tokens.has(t)).slice(0, 6);
+          const clinDiff = hasClinicalDiff(a.clin, b.clin);
           findings.push({
-            kind: sc >= 0.75 ? 'HIGH_OVERLAP' : 'POSSIBLE_OVERLAP',
+            kind: clinDiff ? 'CLINICAL_CONFLICT' : (sc >= 0.75 ? 'HIGH_OVERLAP' : 'POSSIBLE_OVERLAP'),
             score: sc,
             shared,
+            clinicalDiff: clinDiff,
             keep: a,
             dup: b
           });
@@ -405,11 +428,12 @@
     }
 
     findings.sort((x, y) => {
-      const rank = { EXACT_DUPLICATE: 0, HIGH_OVERLAP: 1, CUE_COLLISION: 2, POSSIBLE_OVERLAP: 3 };
+      const rank = { CLINICAL_CONFLICT: 0, EXACT_DUPLICATE: 1, HIGH_OVERLAP: 2, CUE_COLLISION: 3, POSSIBLE_OVERLAP: 4 };
       return (rank[x.kind] - rank[y.kind]) || (y.score - x.score);
     });
 
     const exact = findings.filter((f) => f.kind === 'EXACT_DUPLICATE').length;
+    const conflicts = findings.filter((f) => f.kind === 'CLINICAL_CONFLICT').length;
     const overlaps = findings.filter((f) => f.kind === 'HIGH_OVERLAP' || f.kind === 'POSSIBLE_OVERLAP').length;
     const cueCollisions = findings.filter((f) => f.kind === 'CUE_COLLISION').length;
     return {
@@ -417,6 +441,7 @@
       scannedPuzzles: targets.length,
       scannedPieces: items.length,
       exact,
+      conflicts,
       overlaps,
       cueCollisions,
       total: findings.length,
@@ -434,15 +459,16 @@
     const report = checkPuzzleDuplicates(list, { scope: lastDupScope, activePuzzleId: active?.id || null });
     if (!host) return report;
     host.style.display = 'block';
-    const badgeCls = report.exact ? 'pill-rose' : (report.overlaps || report.cueCollisions) ? 'pill-amber' : 'pill-done';
-    const labelOf = (k) => k === 'EXACT_DUPLICATE' ? 'EXACT DUP' : k === 'HIGH_OVERLAP' ? 'HIGH OVERLAP' : k === 'CUE_COLLISION' ? 'SAME CUE' : 'OVERLAP';
-    const clsOf = (k) => k === 'EXACT_DUPLICATE' ? 'pill-rose' : k === 'HIGH_OVERLAP' ? 'pill-amber' : 'pill-patch';
+    const badgeCls = (report.exact || report.conflicts) ? 'pill-rose' : (report.overlaps || report.cueCollisions) ? 'pill-amber' : 'pill-done';
+    const labelOf = (k) => k === 'CLINICAL_CONFLICT' ? '⚠ CONFLICT' : k === 'EXACT_DUPLICATE' ? 'EXACT DUP' : k === 'HIGH_OVERLAP' ? 'HIGH OVERLAP' : k === 'CUE_COLLISION' ? 'SAME CUE' : 'OVERLAP';
+    const clsOf = (k) => (k === 'CLINICAL_CONFLICT' || k === 'EXACT_DUPLICATE') ? 'pill-rose' : k === 'HIGH_OVERLAP' ? 'pill-amber' : 'pill-patch';
     host.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <strong style="font-size:12.5px;color:#f8fafc;">🔍 Puzzle Duplicate &amp; Overlap Check</strong>
           <span class="pill-mini ${badgeCls}">${report.total ? `${report.total} flagged` : 'Clean ✓'}</span>
           <span class="pill-mini pill-rose">Exact: ${report.exact}</span>
+          ${report.conflicts ? `<span class="pill-mini pill-rose">Conflict: ${report.conflicts}</span>` : ''}
           <span class="pill-mini pill-amber">Overlap: ${report.overlaps}</span>
           <span class="pill-mini pill-patch">Same Cue: ${report.cueCollisions}</span>
           <span class="pill-mini pill-empty">${report.scannedPieces} pcs · ${report.scannedPuzzles} puzzle(s)</span>
@@ -461,7 +487,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     <span class="pill-mini ${clsOf(f.kind)}">${labelOf(f.kind)}</span>
-                    <span style="font-size:10.5px;color:#cbd5e1;">${Math.round(f.score * 100)}% similarity${f.shared.length ? ` · shared: ${esc(f.shared.join(', '))}` : ''}</span>
+                    <span style="font-size:10.5px;color:#cbd5e1;">${Math.round(f.score * 100)}% similarity${f.shared.length ? ` · shared: ${esc(f.shared.join(', '))}` : ''}${f.clinicalDiff ? ' · negation/dose differs!' : ''}</span>
                   </div>
                   <button type="button" class="btn btn-soft-rose" style="min-height:22px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.removeDupPiece('${esc(f.dup.puzzleId)}','${esc(f.dup.pieceId)}')">🗑 Remove Duplicate</button>
                 </div>
