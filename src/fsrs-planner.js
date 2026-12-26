@@ -244,12 +244,12 @@
         </label>
       </div>
       <div style="font-size:10.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:5px;">7-Day Due Workload</div>
-      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:66px;padding:6px 8px;border-radius:10px;background:#090e1a;border:1px solid var(--border-subtle);margin-bottom:10px;">
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;min-height:86px;height:auto;padding:10px 8px 8px;border-radius:10px;background:#090e1a;border:1px solid var(--border-subtle);margin-bottom:10px;">
         ${bins.map((n, i) => `
-          <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:2px;">
-            <span style="font-size:9.5px;font-weight:800;color:${n ? '#a5f3fc' : '#64748b'};">${n}</span>
+          <div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0;">
+            <span style="font-size:9.5px;line-height:1.1;font-weight:800;color:${n ? '#a5f3fc' : '#64748b'};">${n}</span>
             <div style="width:100%;max-width:34px;height:${Math.max(4, Math.round((n / maxBin) * 34))}px;border-radius:4px;background:${i === 0 && n ? '#fb7185' : '#0891b2'};"></div>
-            <span style="font-size:9px;color:#94a3b8;">${labels[i]}</span>
+            <span style="font-size:9.5px;line-height:1.2;color:#94a3b8;white-space:nowrap;">${labels[i]}</span>
           </div>`).join('')}
       </div>
       <div style="font-size:10.5px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:5px;">Subject Coverage &amp; Due Status</div>

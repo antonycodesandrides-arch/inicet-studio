@@ -1123,16 +1123,7 @@
               <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt ? window.INICET_PROMPTS_MANIFEST.copyPrompt('p1') : v12CopyPrompt('v12-prompt1','Prompt 1 (Zero-Skip)')">📋 Copy Prompt 1 (Zero-Skip)</button>
             </div>
           </div>
-          <details id="patch-another-pdf-details" style="margin:6px 0 8px;padding:8px 10px;border:1px solid var(--c-amber-border);border-radius:10px;background:rgba(245,158,11,0.07);">
-            <summary style="cursor:pointer;font-size:12px;font-weight:800;color:#fde68a;">➕ Patch Another PDF (Same Subject)</summary>
-            <div class="card-sub" style="margin:6px 0 8px;">Download the compact Subject Schema Manifest JSON and attach it beside PDF #2 in your AI chat with Prompt 2. Optionally copy the Semantic Verdict micro-prompt for borderline review pairs.</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.downloadSubjectSchemaManifest?.(document.getElementById('v11-subject')?.value || 'Anatomy', { kb: v11KB, puzzles })">📥 Download Existing JSON Manifest</button>
-              <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt ? window.INICET_PROMPTS_MANIFEST.copyPrompt('p2') : v12CopyPrompt('v11-prompt2','Prompt 2 (Update/Review)')">📋 Copy Prompt 2 (Update/Review)</button>
-              <button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt?.('verdict')">📋 Copy Semantic Verdict Prompt</button>
-            </div>
-          </details>
-          <div class="card-sub">Import structured extraction from any AI or PDF workflow. Validate source coverage, reconcile facts across sources, then build consolidated notes and puzzle candidates. Existing Core V10 study data remains untouched. V12 preserves V11.2 canonical knowledge and export compatibility.</div>
+          <div class="card-sub">First PDF of a subject: upload PDF + <b>Prompt 1</b> to your AI, approve the Stage 1 review table, then import, validate, and merge the JSON below.</div>
           <div class="card-sub" style="margin-top:6px;color:var(--text-muted)">V16.5.0 · FSRS-6 hybrid scheduling · adapter contracts · vertical pipeline audit · two-stage PDF→JSON workflow · multi-source subject collections · multi-image topic linking · image-aware puzzle candidates · backward-compatible canonical storage</div>
           <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
             <label>Subject<input id="v11-subject" class="form-control" value="Anatomy" placeholder="e.g. Anatomy"></label>
@@ -1157,7 +1148,46 @@
             <b>V16.4.1 workflow:</b> Upload the original PDF to your AI with Prompt 1 → receive Import JSON → import that JSON here → Validate → Merge. Stage multiple source JSONs if needed; load, validate and merge each source independently. Repeat for every PDF in the same Subject + Collection. Once all sources are merged, use Prompt 2 for reconciliation and then build consolidated notes and puzzle candidates. The original PDF is <b>not</b> uploaded into this JSON importer.
           </div>
         </div>
-        <div class="card-sub" style="padding:9px 11px;border:1px solid var(--c-emerald-border);border-radius:10px;background:rgba(16,185,129,0.08);color:#d1fae5;margin-bottom:10px;"><b>Incremental Multi-PDF Policy (No Blind Rewriting):</b> NEW facts insert/update · Exact duplicates skip text rewrite &amp; keep source/page provenance · Overlapping/conflicting facts go to the <b>Review Queue</b> for human approval.</div><div class="card" id="structured-text-import-card" style="border-color:var(--c-indigo-border);">
+        <div class="card-sub" style="padding:9px 11px;border:1px solid var(--c-emerald-border);border-radius:10px;background:rgba(16,185,129,0.08);color:#d1fae5;margin-bottom:10px;"><b>Incremental Multi-PDF Policy (No Blind Rewriting):</b> NEW facts insert/update · Exact duplicates skip text rewrite &amp; keep source/page provenance · Overlapping/conflicting facts go to the <b>Review Queue</b> for human approval.</div>
+        <div class="card" id="subject-manifest-card" style="border-color:var(--c-amber-border);">
+          <div class="card-head">
+            <div>
+              <div class="card-title" style="color:#fde68a;">📘 Subject Schema Manifest &amp; Prompt 2 (2nd+ PDF Only)</div>
+              <div class="card-sub">Already imported PDF #1 for a subject? Pick one of the 19 subjects below, download its compact Manifest JSON, and upload <b>PDF #2 + Manifest JSON + Prompt 2</b> to your AI.</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px;">
+            <label style="flex:1;min-width:210px;font-size:11px;font-weight:700;color:#cbd5e1;">
+              Select Subject (19 INI-CET Subjects)
+              <select id="manifest-subject-select" class="form-control" style="margin-top:4px;" onchange="document.getElementById('v11-subject').value=this.value;window.INICET_REFRESH_MANIFEST_COUNTS?.();">
+                <option value="Anatomy">Anatomy</option>
+                <option value="Physiology">Physiology</option>
+                <option value="Biochemistry">Biochemistry</option>
+                <option value="Pathology">Pathology</option>
+                <option value="Pharmacology">Pharmacology</option>
+                <option value="Microbiology">Microbiology</option>
+                <option value="Forensic Medicine">Forensic Medicine</option>
+                <option value="PSM">PSM</option>
+                <option value="General Medicine">General Medicine</option>
+                <option value="Pediatrics">Pediatrics</option>
+                <option value="Dermatology">Dermatology</option>
+                <option value="Psychiatry">Psychiatry</option>
+                <option value="Radiodiagnosis">Radiodiagnosis</option>
+                <option value="General Surgery">General Surgery</option>
+                <option value="Orthopedics">Orthopedics</option>
+                <option value="Ophthalmology">Ophthalmology</option>
+                <option value="ENT">ENT</option>
+                <option value="OBGYN">OBGYN</option>
+                <option value="Anesthesiology">Anesthesiology</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-soft-amber" style="min-height:36px;" onclick="window.INICET_PROMPTS_MANIFEST?.downloadSubjectSchemaManifest?.(document.getElementById('manifest-subject-select')?.value || document.getElementById('v11-subject')?.value || 'Anatomy', { kb: v11KB, puzzles })">📥 Download Manifest JSON</button>
+            <button type="button" class="btn btn-soft-cyan" style="min-height:36px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt ? window.INICET_PROMPTS_MANIFEST.copyPrompt('p2') : v12CopyPrompt('v11-prompt2','Prompt 2 (Update/Review)')">📋 Copy Prompt 2 (2nd+ PDF)</button>
+            <button type="button" class="btn" style="min-height:36px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt?.('verdict')">📋 Copy Semantic Verdict Prompt</button>
+          </div>
+          <div id="manifest-subject-stats" class="card-sub" style="margin-top:8px;color:#a5f3fc;">Select a subject to inspect its live fact &amp; image counts.</div>
+        </div>
+        <div class="card" id="structured-text-import-card" style="border-color:var(--c-indigo-border);">
           <div class="card-head">
             <div>
               <div class="card-title">📝 Structured Text / Markdown → Puzzle Builder</div>
@@ -1841,7 +1871,7 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
           <div class="card-head">
             <div>
               <div class="card-title">🧠 FSRS-6 Due Review Queue</div>
-              <div class="card-sub">Fed directly by your Self-Check gradings in <b>5. Recall &amp; Self-Check</b> (21-parameter FSRS-6 scheduler).</div>
+              <div class="card-sub">Fed directly by your Self-Check gradings in <b>4. Recall &amp; Self-Check</b> (21-parameter FSRS-6 scheduler).</div>
             </div>
             <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.renderFsrsQueue()">↻ Refresh Queue</button>
           </div>
@@ -13299,6 +13329,33 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         root.INICET_SETTINGS_CLOCK.renderSettingsPane('settings-pane-root');
       }
     } catch {}
+    // Live per-subject counts for the dedicated 19-subject Schema Manifest card
+    root.INICET_REFRESH_MANIFEST_COUNTS = function () {
+      const sel = root.document.getElementById('manifest-subject-select');
+      const stats = root.document.getElementById('manifest-subject-stats');
+      if (!sel || !stats || !root.INICET_PROMPTS_MANIFEST?.buildSubjectSchemaManifest) return;
+      const kb = (typeof v11KB !== 'undefined' && v11KB) ? v11KB : {};
+      const pz = (typeof puzzles !== 'undefined' && Array.isArray(puzzles)) ? puzzles : [];
+      Array.from(sel.options).forEach(opt => {
+        const base = opt.value;
+        try {
+          const m = root.INICET_PROMPTS_MANIFEST.buildSubjectSchemaManifest(base, { kb, puzzles: pz });
+          const fc = (m.knownFactSummaries || []).length;
+          const ic = (m.knownImgIds || []).length;
+          opt.textContent = (fc || ic) ? `${base} (${fc} facts · ${ic} imgs)` : base;
+        } catch {}
+      });
+      try {
+        const m = root.INICET_PROMPTS_MANIFEST.buildSubjectSchemaManifest(sel.value, { kb, puzzles: pz });
+        const fc = (m.knownFactSummaries || []).length;
+        const ic = (m.knownImgIds || []).length;
+        const tc = (m.topics || []).length;
+        stats.textContent = fc || ic || tc
+          ? `${sel.value}: ${tc} topic(s) · ${fc} fact(s) · ${ic} linked image ID(s) ready for PDF #2 manifest export.`
+          : `${sel.value}: No saved facts yet — use Prompt 1 for the first PDF of this subject.`;
+      } catch {}
+    };
+    try { root.INICET_REFRESH_MANIFEST_COUNTS(); } catch {}
     // Hide duplicate Prompt 1/2 textarea cards (kept in DOM only as source text for top Copy buttons)
     ['v12-prompt1', 'v11-prompt2'].forEach(id => {
       const el = root.document.getElementById(id);

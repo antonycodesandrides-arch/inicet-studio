@@ -249,16 +249,20 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
   if (!idxHtml.includes('mobile-sidebar-toggle')) {
     contractErrs.push('Mobile collapsible sidebar toggle missing');
   }
-  // 4j. Batches A+B+C (v17) wiring invariants
-  for (const needle of ['id="stab-settings"', 'id="pane-settings"', 'id="patch-another-pdf-details"', 'id="vf-scope-unmatched"', 'src="./src/settings-clock.js"', 'src="./src/prompts-manifest.js"', 'parseStructuredTextToPuzzleV2']) {
-    if (!idxHtml.includes(needle)) contractErrs.push(`v17 wiring missing: ${needle}`);
+  // 4j. Batches A+B+C (v18) wiring invariants
+  for (const needle of ['id="stab-settings"', 'id="pane-settings"', 'id="subject-manifest-card"', 'id="manifest-subject-select"', 'id="vf-scope-unmatched"', 'src="./src/settings-clock.js"', 'src="./src/prompts-manifest.js"', 'parseStructuredTextToPuzzleV2']) {
+    if (!idxHtml.includes(needle)) contractErrs.push(`v18 wiring missing: ${needle}`);
   }
   const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v17'")) {
-    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v17');
+  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v18'")) {
+    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v18');
   }
   if (!swCode.includes("'./src/settings-clock.js'") || !swCode.includes("'./src/prompts-manifest.js'")) {
     contractErrs.push('sw.js CORE_ASSETS must include ./src/settings-clock.js and ./src/prompts-manifest.js');
+  }
+  const fsrsCode = fs.readFileSync(path.join(root, 'src/fsrs-planner.js'), 'utf8');
+  if (!fsrsCode.includes('min-height:86px;height:auto')) {
+    contractErrs.push('src/fsrs-planner.js 7-day workload chart missing min-height:86px;height:auto fix');
   }
 
   if (contractErrs.length) {
