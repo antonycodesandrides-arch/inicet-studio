@@ -254,8 +254,8 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
     if (!idxHtml.includes(needle)) contractErrs.push(`v18 wiring missing: ${needle}`);
   }
   const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v18'")) {
-    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v18');
+  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v19'")) {
+    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v19');
   }
   if (!swCode.includes("'./src/settings-clock.js'") || !swCode.includes("'./src/prompts-manifest.js'")) {
     contractErrs.push('sw.js CORE_ASSETS must include ./src/settings-clock.js and ./src/prompts-manifest.js');
@@ -263,6 +263,13 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
   const fsrsCode = fs.readFileSync(path.join(root, 'src/fsrs-planner.js'), 'utf8');
   if (!fsrsCode.includes('min-height:86px;height:auto')) {
     contractErrs.push('src/fsrs-planner.js 7-day workload chart missing min-height:86px;height:auto fix');
+  }
+  if (!idxHtml.includes('review &amp; approve numbered conflicts') || !idxHtml.includes('Due: ${m.circadian_bucket')) {
+    contractErrs.push('Updated V16.4.1 workflow text or Due: bucket label missing');
+  }
+  const scCode = fs.readFileSync(path.join(root, 'src/settings-clock.js'), 'utf8');
+  if (!scCode.includes('tick({ notify: false });')) {
+    contractErrs.push('startClock() must call tick({ notify: false }) immediately on boot');
   }
 
   if (contractErrs.length) {

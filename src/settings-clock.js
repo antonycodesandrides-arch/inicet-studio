@@ -476,7 +476,12 @@
         if (!root.document.hidden) tick();
       });
     }
-    return { started: _intervalId !== null, autoClockEnabled: _state.autoClockEnabled };
+    // Sync immediately on boot so top dropdown, sessionPlan, and timer pill agree from frame 0
+    const tRes = tick({ notify: false });
+    if (!tRes.switched) {
+      syncActiveSessionWindow(_state.activeWindow, { manual: false, source: 'boot' });
+    }
+    return { started: _intervalId !== null, autoClockEnabled: _state.autoClockEnabled, window: _state.activeWindow };
   }
 
   function stopClock() {
