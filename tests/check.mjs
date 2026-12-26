@@ -196,6 +196,45 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
     contractErrs.push('Self-compare recall grade options missing missed/partial/matched');
   }
 
+  // 4h. Phase 0 / Phase 1 safety & data-integrity invariants
+  const expBkMatch = idxHtml.match(/async function exportUnifiedBackup\(\)[\s\S]*?\n  \}\n\n  async function importUnifiedBackup/);
+  if (!expBkMatch) {
+    contractErrs.push('exportUnifiedBackup function boundary not found');
+  } else {
+    const body = expBkMatch[0];
+    if (!body.includes('inicet_voice_puzzle_studio_v2') || !body.includes('audio_clips')) contractErrs.push('exportUnifiedBackup must read inicet_voice_puzzle_studio_v2 / audio_clips');
+    if (body.includes('audioBlobs\'')) contractErrs.push('exportUnifiedBackup still references nonexistent audioBlobs store');
+    if (!body.includes("toLowerCase().startsWith('inicet_')")) contractErrs.push('exportUnifiedBackup must include both inicet_ and INICET_ keys');
+    if (!body.includes('delete cfgObj.geminiKey') || !body.includes('delete cfgObj.groqKey')) contractErrs.push('exportUnifiedBackup must redact geminiKey and groqKey');
+  }
+  const impBkMatch = idxHtml.match(/async function importUnifiedBackup\(event\)[\s\S]*?\n  \}\n\n  if \('serviceWorker'/);
+  if (!impBkMatch || !impBkMatch[0].includes('root.confirm(') || !impBkMatch[0].includes('inicet_pre_restore_safety_v1')) {
+    contractErrs.push('importUnifiedBackup must confirm() and record pre-restore safety snapshot');
+  }
+  if (idxHtml.includes('V8_IMPORTED_MANIFEST_KEY')) {
+    contractErrs.push('Undefined V8_IMPORTED_MANIFEST_KEY still present');
+  }
+  if (!idxHtml.includes('localStorage.removeItem(LS_IMAGE_MANIFEST_KEY)')) {
+    contractErrs.push('clearImportedManifest must remove LS_IMAGE_MANIFEST_KEY');
+  }
+  if (!idxHtml.includes("IMAGE_MIME_NOT_ALLOWED") || !idxHtml.includes("['image/png','image/jpeg','image/webp']")) {
+    contractErrs.push('Image MIME allowlist missing from validateImageStage/saveImageBlob');
+  }
+  if (!idxHtml.includes('v1650FsrsLocalDay') || !idxHtml.includes('sameDayDeduped')) {
+    contractErrs.push('Same-day FSRS inflation guard missing from v1650FsrsApplyReview');
+  }
+  const delBlobMatch = idxHtml.match(/async function deleteBlobsFromIDB\([\s\S]*?\n    \}/);
+  if (!delBlobMatch || !delBlobMatch[0].includes('INICET_IMAGE_VAULT_DB') || !delBlobMatch[0].includes('imageBlobs')) {
+    contractErrs.push('deleteBlobsFromIDB must route image blobs to INICET_IMAGE_VAULT_DB.imageBlobs');
+  }
+  if (!idxHtml.includes('window.INICET_V1820 = Object.freeze') && !idxHtml.includes('root.INICET_V1820 = Object.freeze')) {
+    contractErrs.push('INICET_V1820 runtime missing');
+  }
+  const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v14'")) {
+    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v14');
+  }
+
   if (contractErrs.length) {
     console.error('FAIL: Button & Cross-Pipeline Contract Matrix:', contractErrs);
     failures++;

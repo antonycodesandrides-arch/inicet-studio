@@ -1165,7 +1165,7 @@
           <div class="card-title" style="margin-top:14px;">🧾 Review Queue <span id="v11-review-count" class="version-chip">0</span></div>
           <div id="v11-review-list" style="display:flex;flex-direction:column;gap:8px;"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-            <button type="button" class="btn btn-indigo" onclick="v11BuildPuzzleCandidates();INICET_FLOW.syncCandidatesToPuzzles();" title="Builds puzzle candidates from validated KB and sends new ones to 3. Puzzle (never overwrites existing puzzles, patches, or FSRS history)">🧩 Build Puzzles from KB</button>
+            <button type="button" class="btn btn-indigo" onclick="(async()=>{const r=await v11BuildPuzzleCandidates();if(r?.status==='BLOCKED_ADAPTER_APPROVAL')return;INICET_FLOW.syncCandidatesToPuzzles();})()" title="Builds puzzle candidates from validated KB and sends new ones to 3. Puzzle (never overwrites existing puzzles, patches, or FSRS history)">🧩 Build Puzzles from KB</button>
             <button type="button" class="btn" onclick="v11ExportKnowledge()">⬇ Export Knowledge JSON</button>
             <button type="button" class="btn btn-amber" id="v11-migrate-legacy-btn" onclick="v11MigrateLegacyStore()" style="display:none;">Preserve &amp; migrate legacy database</button>
             <button type="button" class="btn btn-rose" id="v11-download-raw-btn" onclick="v11DownloadRawStore()" style="display:none;">⬇ Download original raw database</button>
@@ -6213,6 +6213,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
     };
 
     function cleanLocalStudioStateZeroAI() {
+      if (!confirm('Clean local state?\n\nThis will deduplicate puzzles by ID and RESET today\'s study timer (Recall / Patch / Sim) back to 00:00.')) return;
       const before = puzzles.length;
       const byId = new Map();
       let mergedPieces = 0;
@@ -6313,7 +6314,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       if (!importedImageManifest) return showToast('No JSON manifest is imported.');
       if (!confirm('Clear the imported JSON manifest? Saved images and classifications already stored in the Vault will remain.')) return;
       importedImageManifest = null;
-      try { localStorage.removeItem(V8_IMPORTED_MANIFEST_KEY); } catch {}
+      try { localStorage.removeItem(LS_IMAGE_MANIFEST_KEY); } catch {}
       const input = document.getElementById('image-manifest-file'); if (input) input.value = '';
       showToast('Imported manifest cleared.');
     }
@@ -6463,23 +6464,95 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
 
     async function saveStagedImagesToVault() {
       const chosen = stagedPdfImages.filter(x => x.selected);
-      const reason = 'ADP001_STAGING_IS_NOT_AUTHORIZATION; PWC_IMAGE_VAULT_PERSISTENCE_HANDLER_NOT_REGISTERED';
-      const failed = chosen.map(im => ({
-        sourceTagId: String(im.sourceTagId || ''),
-        imageId: String(im.imageId || ''),
-        reason
-      }));
+      if (!chosen.length) {
+        const res = { status: 'NO_SELECTION', savedCount: 0, failed: [], remainingCount: stagedPdfImages.length, canonicalWrite: false, persistentWrite: false };
+        window.INICET_PDF_LAST_SAVE = res;
+        showToast('Select at least one staged image to save.');
+        return res;
+      }
+      const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+      const savedTempIds = new Set();
+      const failed = [];
+      let savedCount = 0;
+      const validator = window.INICET_V1920?.validateImageStage;
+      for (const im of chosen) {
+        const mime = String(im?.blob?.type || '').toLowerCase();
+        if (!allowedMimes.has(mime)) {
+          failed.push({ sourceTagId: String(im?.sourceTagId || ''), imageId: String(im?.imageId || ''), reason: 'IMAGE_MIME_NOT_ALLOWED:' + (mime || 'EMPTY') });
+          continue;
+        }
+        if (typeof validator === 'function') {
+          const check = validator(im);
+          if (!check?.valid) {
+            failed.push({ sourceTagId: String(im?.sourceTagId || ''), imageId: String(im?.imageId || ''), reason: (check?.errors || ['VALIDATION_FAILED']).join(', ') });
+            continue;
+          }
+        }
+        const pdfName = String(im.pdfName || pendingPdfFile?.name || '');
+        const tag = String(im.sourceTagId || '').trim().toUpperCase();
+        const imageId = String(im.imageId || (typeof makeVaultImageId === 'function' ? makeVaultImageId(pdfName, tag) : `${pdfName}__${tag}`));
+        if (!imageId || !im.blob || im.blob.size <= 0) {
+          failed.push({ sourceTagId: tag, imageId, reason: 'IMAGE_BLOB_OR_ID_INVALID' });
+          continue;
+        }
+        const meta = {
+          imageId,
+          sourceTagId: tag,
+          pdfName,
+          pageNum: Number(im.pageNum) || null,
+          pageImageIndex: Number(im.pageImageIndex) || 1,
+          width: Number(im.width) || null,
+          height: Number(im.height) || null,
+          name: String(im.name || tag || imageId),
+          subject: String(im.subject || ''),
+          topic: String(im.topic || ''),
+          subtopic: String(im.subtopic || ''),
+          imageType: String(im.imageType || ''),
+          keywords: Array.isArray(im.keywords) ? im.keywords : [],
+          sourceId: im.sourceId || null,
+          sourceHash: im.sourceHash || null,
+          occurrenceId: im.occurrenceId || null,
+          sourcePageId: im.sourcePageId || (Number(im.pageNum) ? `page_${Number(im.pageNum)}` : null),
+          savedAt: new Date().toISOString()
+        };
+        try {
+          const ok = typeof saveImageBlob === 'function' ? await saveImageBlob(imageId, im.blob, meta) : false;
+          if (!ok) {
+            failed.push({ sourceTagId: tag, imageId, reason: 'IMAGE_BLOB_SAVE_REJECTED' });
+            continue;
+          }
+          const idx = imageVaultIndex.findIndex(v => String(v.imageId) === imageId);
+          if (idx >= 0) imageVaultIndex[idx] = { ...imageVaultIndex[idx], ...meta };
+          else imageVaultIndex.push(meta);
+          savedTempIds.add(im.tempId);
+          savedCount++;
+        } catch (err) {
+          failed.push({ sourceTagId: tag, imageId, reason: String(err?.message || err) });
+        }
+      }
+      if (savedCount > 0) {
+        saveImageVaultIndex();
+        stagedPdfImages.forEach(im => {
+          if (savedTempIds.has(im.tempId) && im.previewUrl) {
+            try { URL.revokeObjectURL(im.previewUrl); } catch {}
+          }
+        });
+        stagedPdfImages = stagedPdfImages.filter(im => !savedTempIds.has(im.tempId));
+        if (typeof renderStagedPdfImages === 'function') renderStagedPdfImages();
+        if (typeof renderLocalImageVault === 'function') renderLocalImageVault();
+      }
       const result = {
-        status: 'BLOCKED',
-        reason,
-        savedCount: 0,
+        status: savedCount > 0 ? (failed.length ? 'PARTIAL_SAVED' : 'SAVED') : 'BLOCKED',
+        savedCount,
         failed,
         remainingCount: stagedPdfImages.length,
         canonicalWrite: false,
-        persistentWrite: false
+        persistentWrite: savedCount > 0
       };
       window.INICET_PDF_LAST_SAVE = result;
-      showToast('Image Vault persistence blocked: staging is not write authorization. Images remain staged.');
+      showToast(savedCount > 0
+        ? `Saved ${savedCount} image(s) to Image Vault${failed.length ? ` (${failed.length} rejected)` : ''}.`
+        : `No staged images saved (${failed.length} rejected).`);
       return result;
     }
 
@@ -7101,8 +7174,33 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       updateBinHeaderPill();
     }
 
-    async function deleteBlobsFromIDB(keys) {
-      if (!Array.isArray(keys) || !keys.length) return;
+    async function deleteBlobsFromIDB(keys, kind = 'audio') {
+      const cleanKeys = Array.isArray(keys) ? keys.filter(Boolean) : [];
+      if (!cleanKeys.length) return;
+      if (kind === 'image') {
+        if (!window.indexedDB) throw new Error('IndexedDB unavailable; image blobs were not deleted.');
+        const imgDb = await new Promise((resolve, reject) => {
+          const req = indexedDB.open('INICET_IMAGE_VAULT_DB');
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error || new Error('INICET_IMAGE_VAULT_DB open failed.'));
+        });
+        try {
+          if (!imgDb.objectStoreNames.contains('imageBlobs')) return;
+          await new Promise((resolve, reject) => {
+            try {
+              const tx = imgDb.transaction('imageBlobs', 'readwrite');
+              const st = tx.objectStore('imageBlobs');
+              cleanKeys.forEach(k => st.delete(String(k)));
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error || new Error('Image blob deletion failed.'));
+              tx.onabort = () => reject(tx.error || new Error('Image blob deletion was aborted.'));
+            } catch (err) { reject(err); }
+          });
+        } finally {
+          imgDb.close();
+        }
+        return;
+      }
       if (!dbHandle) await openAppDB();
       if (!dbHandle) throw new Error('Local audio database is unavailable; queue was not cleared.');
       await new Promise((resolve, reject) => {
@@ -7110,7 +7208,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
         try {
           tx = dbHandle.transaction(STORE_AUDIO, 'readwrite');
           const st = tx.objectStore(STORE_AUDIO);
-          keys.forEach(k => { if (k) st.delete(k); });
+          cleanKeys.forEach(k => { if (k) st.delete(k); });
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error || new Error('Audio deletion failed.'));
           tx.onabort = () => reject(tx.error || new Error('Audio deletion was aborted.'));
@@ -7121,10 +7219,12 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
     async function purgeExpiredBinItems(nowMs = Date.now()) {
       const expired = recycleBin.filter(it => Number(it.expiresAt) <= nowMs);
       if (!expired.length) { updateBinHeaderPill(); return 0; }
-      const keysToWipe = expired.flatMap(it => it.blobKeys || []);
+      const imgKeys = expired.filter(it => it.kind === 'image').flatMap(it => it.blobKeys || []);
+      const audKeys = expired.filter(it => it.kind !== 'image').flatMap(it => it.blobKeys || []);
       recycleBin = recycleBin.filter(it => Number(it.expiresAt) > nowMs);
       saveRecycleBin();
-      await deleteBlobsFromIDB(keysToWipe);
+      if (imgKeys.length) await deleteBlobsFromIDB(imgKeys, 'image');
+      if (audKeys.length) await deleteBlobsFromIDB(audKeys, 'audio');
       updateBinHeaderPill();
       return expired.length;
     }
@@ -7232,7 +7332,7 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       if (idx < 0) return;
       const [item] = recycleBin.splice(idx, 1);
       saveRecycleBin();
-      await deleteBlobsFromIDB(item.blobKeys || []);
+      await deleteBlobsFromIDB(item.blobKeys || [], item.kind === 'image' ? 'image' : 'audio');
       updateBinHeaderPill();
       renderBinModalList();
       showToast('Permanently deleted item.');
@@ -7240,10 +7340,12 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
 
     async function emptyRecycleBinForever() {
       if (!recycleBin.length) return showToast('Bin is already empty.');
-      const allKeys = recycleBin.flatMap(it => it.blobKeys || []);
+      const imgKeys = recycleBin.filter(it => it.kind === 'image').flatMap(it => it.blobKeys || []);
+      const audKeys = recycleBin.filter(it => it.kind !== 'image').flatMap(it => it.blobKeys || []);
       recycleBin = [];
       saveRecycleBin();
-      await deleteBlobsFromIDB(allKeys);
+      if (imgKeys.length) await deleteBlobsFromIDB(imgKeys, 'image');
+      if (audKeys.length) await deleteBlobsFromIDB(audKeys, 'audio');
       updateBinHeaderPill();
       renderBinModalList();
       showToast('Emptied 7-Day Bin permanently.');
@@ -8176,29 +8278,52 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       return { state: g === 1 ? 'relearning' : 'review', stability: Math.max(V1650_FSRS6.minimumStability, nextS), difficulty: nextD,
         retrievability: R, reps: (Number(previous.reps) || 0) + 1, lapses: (Number(previous.lapses) || 0) + (g === 1 ? 1 : 0) };
     }
+    function v1650FsrsLocalDay(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function v1650FsrsResolveStep(prev, hadState, lastDate, elapsedDays, rating, at) {
+      const g = Number(rating);
+      if (![1,2,3,4].includes(g)) throw new RangeError('FSRS rating must be 1=Again, 2=Hard, 3=Good, or 4=Easy.');
+      const sameDay = !!(hadState && lastDate && elapsedDays < 1 && v1650FsrsLocalDay(lastDate) === v1650FsrsLocalDay(at));
+      if (sameDay && g >= 2) {
+        if (prev.state === 'relearning') {
+          const next = v1650FsrsReview(prev, g, elapsedDays);
+          const capS = Number.isFinite(prev.dayStartStability) ? prev.dayStartStability : prev.stability;
+          next.stability = Math.max(V1650_FSRS6.minimumStability, Math.min(next.stability, Math.max(capS, prev.stability)));
+          next.state = 'review';
+          return { next, sameDay, sameDayDeduped: false };
+        }
+        return {
+          next: { state: prev.state || 'review', stability: Math.max(V1650_FSRS6.minimumStability, prev.stability), difficulty: v1650Clamp(prev.difficulty, 1, 10), reps: Number(prev.reps) || 1, lapses: Number(prev.lapses) || 0 },
+          sameDay,
+          sameDayDeduped: true
+        };
+      }
+      return { next: hadState ? v1650FsrsReview(prev, g, elapsedDays) : v1650FsrsNewState(g), sameDay, sameDayDeduped: false };
+    }
     function v1650FsrsApplyReview(card, rating, now = new Date(), desiredRetention = V1650_FSRS6.desiredRetention) {
       if (!card || typeof card !== 'object') throw new TypeError('FSRS card is required.');
       v1650ValidateDesiredRetention(desiredRetention);
       const at = now instanceof Date ? now : new Date(now);
       if (!Number.isFinite(at.getTime())) throw new TypeError('Invalid FSRS review timestamp.');
       const prev = card.fsrs || {};
-      let elapsedDays = 0;
+      let elapsedDays = 0, lastDate = null;
       if (prev.lastReview !== undefined && prev.lastReview !== null && prev.lastReview !== '') {
-        const last = new Date(prev.lastReview);
-        if (!Number.isFinite(last.getTime())) throw new TypeError('Invalid stored FSRS lastReview timestamp.');
-        if (last.getTime() > at.getTime()) throw new RangeError('Stored FSRS lastReview cannot be later than the current review.');
-        elapsedDays = (at - last) / 86400000;
+        lastDate = new Date(prev.lastReview);
+        if (!Number.isFinite(lastDate.getTime())) throw new TypeError('Invalid stored FSRS lastReview timestamp.');
+        if (lastDate.getTime() > at.getTime()) throw new RangeError('Stored FSRS lastReview cannot be later than the current review.');
+        elapsedDays = (at - lastDate) / 86400000;
       }
       const hadState = v1650ValidatePriorState(prev);
-      const next = hadState ? v1650FsrsReview(prev, rating, elapsedDays) : v1650FsrsNewState(rating);
+      const { next, sameDay, sameDayDeduped } = v1650FsrsResolveStep(prev, hadState, lastDate, elapsedDays, rating, at);
       const intervalDays = v1650FsrsNextInterval(next.stability, desiredRetention);
       next.engine = 'FSRS-6';
       next.lastReview = at.toISOString();
       next.due = new Date(at.getTime() + intervalDays * 86400000).toISOString();
-      next.intervalDays = intervalDays;
-      next.desiredRetention = desiredRetention;
+      next.intervalDays = intervalDays; next.desiredRetention = desiredRetention;
       next.retrievability = hadState ? v1650FsrsRetrievability(prev.stability, elapsedDays) : null;
-      next.schedulerVersion = 'V16.5.0';
+      next.schedulerVersion = 'V16.5.0'; next.sameDayDeduped = sameDayDeduped;
+      next.dayStartStability = sameDay && Number.isFinite(prev.dayStartStability) ? prev.dayStartStability : (hadState ? prev.stability : next.stability);
       card.fsrs = next;
       return next;
     }
@@ -8572,8 +8697,22 @@ H. Include manifestVersionUsed and manifestSubject in extractionNotes/metadata. 
 
 If NO manifest is supplied, extract using the standard schema and clearly set manifestVersionUsed:null.
 
+STUDY LAYER & FACT-CHECK RULES (HUMAN APPROVAL FIRST)
+37. CAPTURE EVERYTHING: Keep the JSON complete and faithful to the PDF. Never drop a fact because it seems low-yield.
+38. For every fact in facts[] set:
+    - knowledgeUnitId (exact valid ID);
+    - priority: "A" (frequently tested, number, drug, exception, or likely confusion), "B" (supporting), or "C" (background);
+    - cue: 4–5 words or fewer, must NOT reveal the answer;
+    - hintQ: one clear question with one clear answer;
+    - patchScript: optional complete standalone statement for recall patching (if an explanation is not in the PDF, prefix with "[ADDED]"; if unverified or disagreeing with the PDF, prefix with "[CHECK]").
+39. FACT-CHECK every fact and store externalVerification:
+    { "status": "VERIFIED" | "DISAGREES" | "NOT_VERIFIED", "source": "title, edition/date, section or opened link", "note": "what differs, if anything" }
+    Use "VERIFIED" ONLY if you actually opened the authoritative source in this session. Memory is NOT a source — use "NOT_VERIFIED".
+40. Re-check numbers, units, doses, negations (is / is not), side (left / right), level (upper / lower), age group, and exceptions a second time against the PDF page.
+41. HUMAN APPROVAL FIRST (NO SILENT AUTO-FIX / AUTO-DROP): Never silently alter or delete a PDF statement, and never silently discard a suspected duplicate. If a source conflicts with an authoritative reference or another statement, keep BOTH, preserve the original PDF wording + suggested fix + source, and mark REQUIRES_MANUAL_REVIEW for human approval. Do NOT embed raw MCQs or answer keys inside a puzzle-lines .txt file intended for the app's structured puzzle importer.
+
 FINAL RESPONSE
-After creating the attachment, provide only a brief note with the exact filename and any extraction limitation. The JSON itself belongs in the attachment, not in a prose summary.`;
+After creating the attachment, provide a brief note with: exact filename, pages processed / total, facts by priority (A/B/C), VERIFIED / DISAGREES / NOT_VERIFIED counts, every DISAGREES item with page number, and any extraction limitation. The JSON itself belongs in the attachment, not in a prose summary.`;
     const V11_PROMPT2=`INI-CET KNOWLEDGE ENGINE V16.4.1 — PROMPT 2
 MULTI-SOURCE RECONCILIATION + CANONICAL KNOWLEDGE INVENTORY
 
@@ -8639,7 +8778,20 @@ OUTPUTS
    e. exact list of provenance mappings and any unresolved references;
    f. proposed merge manifest and audit summary.
 30. Preserve the original canonical export unchanged. Never claim the app has committed a merge unless the receiving app confirms the commit.
-31. If any requirement cannot be verified from supplied data, label it NOT VERIFIED and ask for the missing evidence.`;
+31. If any requirement cannot be verified from supplied data, label it NOT VERIFIED and ask for the missing evidence.
+
+INDEPENDENT CHECKER & HUMAN APPROVAL GATE
+32. Treat yourself as an independent checker. Do NOT trust the earlier extraction or its VERIFIED labels. Audit the PDF page by page (including tables, captions, and footnotes) for any omitted facts and list/add them.
+33. Re-check every priority "A" fact and every DISAGREES or NOT_VERIFIED item under the same opened-source rule (VERIFIED only if opened this session; memory = NOT_VERIFIED). Preserve cue, hintQ, priority, patchScript, and externalVerification fields.
+34. HUMAN APPROVAL FIRST: Nothing is silently discarded or auto-corrected. Corrections, conflicts, and suspected duplicates ALWAYS wait for human approval (REQUIRES_MANUAL_REVIEW) with old and new wording shown side by side plus exact source and page number.
+35. Never call two facts duplicates if they differ in negation (is / is not), comparison or arrow (>, <, ≥, ≤, ↑, ↓), side (left / right), level (upper / lower / anterior / posterior / C5–C6 / C8–T1), number, unit, drug, age group, or exception. When unsure, mark REQUIRES_MANUAL_REVIEW.
+36. Keep ONE canonical label taxonomy (if showing short review tags, map them explicitly):
+    - NEW -> NEW_INFORMATION
+    - EXTRA POINT -> COMPLEMENTARY_INFORMATION
+    - CORRECTION -> SOURCE_INTERNAL_ERROR or INTENTIONAL_INACCURACY (awaits human approval)
+    - CONFLICT -> GENUINE_CONTRADICTION (awaits human approval)
+    - DUPLICATE -> EXACT_DUPLICATE or SEMANTIC_DUPLICATE_CANDIDATE (retains source provenance)
+    Never emit raw MCQs or answer keys into a puzzle-lines import file.`;
     let v11Pending=null, v11LastReport=null;
     const V11_ARRAY_FIELDS=['sources','knowledgeUnits','facts','classifications','traps','bridges','images','puzzles','relationships','sourceOccurrences','imageOccurrences','reviewQueue','mergeAudits','conflicts','notes','rollbackCheckpoints'];
     let v11StorageHealth={state:'NEW',raw:null,error:null,missingFields:[]};
@@ -9967,6 +10119,7 @@ function validateImageStage(im){
  if(!Number.isInteger(Number(im.pageImageIndex))||Number(im.pageImageIndex)<1)errors.push('IMAGE_INDEX_INVALID');
  if(!Number.isFinite(Number(im.width))||Number(im.width)<80||!Number.isFinite(Number(im.height))||Number(im.height)<80)errors.push('IMAGE_DIMENSIONS_INVALID');
  if(!v2165IsBlob(im.blob)||im.blob.size<=0)errors.push('IMAGE_BLOB_INVALID');
+ else if(!['image/png','image/jpeg','image/webp'].includes(String(im.blob.type||'').toLowerCase()))errors.push('IMAGE_MIME_NOT_ALLOWED');
  if(im.sourceTagId&&String(im.sourceTagId).trim().toUpperCase()!==String(im.sourceTagId).trim())errors.push('IMAGE_TAG_ID_NOT_NORMALISED');
  if(im.aiKeywords!==undefined&&(!Array.isArray(im.aiKeywords)||im.aiKeywords.some(x=>typeof x!=='string')))errors.push('IMAGE_AI_KEYWORDS_INVALID');
  if(im.aiDescription!==undefined&&typeof im.aiDescription!=='string')errors.push('IMAGE_AI_DESCRIPTION_INVALID');
@@ -10824,6 +10977,99 @@ root.INICET_PDF_UI=Object.freeze({run,selectPdf,openManifestPicker,importManifes
  });
 })(window);
 </script>
+<script id="inicet-v1820-runtime-restore">
+(function(root){
+'use strict';
+const ALLOWED_IMG_MIMES = new Set(['image/png','image/jpeg','image/webp']);
+const adapterDefinitions = Object.freeze([
+  Object.freeze({id:'ADP-001',label:'image-staging',version:'2.0.0',from:'pdf-extraction',to:'image-vault',required:Object.freeze(['sourceId','pageId','pageNumber','imageId','occurrenceId'])}),
+  Object.freeze({id:'ADP-002',label:'source-import',version:'2.0.0',from:'pdf-extraction',to:'parsing',required:Object.freeze(['sourceId','pageId','pageNumber'])}),
+  Object.freeze({id:'ADP-003',label:'parsed-source',version:'2.0.0',from:'parsing',to:'provenance',required:Object.freeze(['sourceId','pageId','pageNumber','parserId','parserVersion'])}),
+  Object.freeze({id:'ADP-004',label:'reconciliation-candidate',version:'2.0.0',from:'provenance',to:'reconciliation',required:Object.freeze(['sourceId','pageId','pageNumber','occurrenceId','sourceHash'])}),
+  Object.freeze({id:'ADP-005',label:'puzzle-context',version:'2.0.0',from:'canonical-knowledge',to:'puzzle-builder',required:Object.freeze(['sourceId','knowledgeUnitId'])}),
+  Object.freeze({id:'ADP-006',label:'puzzle-image-link',version:'2.0.0',from:'image-vault',to:'puzzle-builder',required:Object.freeze(['imageId','pageId','puzzleId','pieceId'])}),
+  Object.freeze({id:'ADP-007',label:'transcript-record',version:'2.0.0',from:'audio-transcription',to:'transcript-review',required:Object.freeze(['transcriptId','text'])}),
+  Object.freeze({id:'ADP-008',label:'transcript-puzzle-context',version:'2.0.0',from:'transcript-review',to:'puzzle-builder',required:Object.freeze(['transcriptId','text'])}),
+  Object.freeze({id:'ADP-009',label:'patch-candidate',version:'2.0.0',from:'revision-fsrs',to:'patch-engine',required:Object.freeze(['puzzleId','pieceResults'])}),
+  Object.freeze({id:'ADP-010',label:'patch-promotion',version:'2.0.0',from:'patch-engine',to:'primary-promotion',required:Object.freeze(['puzzleId','patchIds'])}),
+  Object.freeze({id:'ADP-011',label:'fsrs-rating',version:'2.0.0',from:'revision-assessment',to:'revision-fsrs',required:Object.freeze(['cardId','rating'])}),
+  Object.freeze({id:'ADP-012',label:'fsrs-due-state',version:'2.0.0',from:'revision-fsrs',to:'revision-queue',required:Object.freeze(['cardId','due'])}),
+  Object.freeze({id:'ADP-013',label:'qbank-link',version:'2.0.0',from:'qbank-linking',to:'canonical-knowledge',required:Object.freeze(['puzzleId','pieceId'])}),
+  Object.freeze({id:'ADP-014',label:'puzzle-export',version:'2.0.0',from:'puzzle-builder',to:'backup-export',required:Object.freeze(['puzzleId','pieces'])}),
+  Object.freeze({id:'ADP-015',label:'backup-snapshot',version:'2.0.0',from:'backup-export',to:'persistence-recovery',required:Object.freeze(['schemaVersion','domains'])})
+]);
+const defMap = new Map(adapterDefinitions.map(d => [d.id, d]));
+const handlers = new Map();
+const handlerMeta = new Map();
+
+function isObj(x){ return !!x && typeof x === 'object' && !Array.isArray(x); }
+function isBlobLike(x){ return typeof Blob !== 'undefined' && x instanceof Blob; }
+function validatePayload(id, payload){
+  const def = defMap.get(id);
+  const errors = [];
+  if (!def) return { valid:false, errors:['UNKNOWN_ADAPTER_CONTRACT:'+String(id)], extensionKeys:[] };
+  if (!isObj(payload)) return { valid:false, errors:['PAYLOAD_MUST_BE_OBJECT'], extensionKeys:[] };
+  for (const k of def.required) {
+    if (payload[k] === undefined || payload[k] === null || payload[k] === '') errors.push('REQUIRED_FIELD_MISSING:'+k);
+  }
+  if (payload.blob !== undefined) {
+    if (!isBlobLike(payload.blob) || payload.blob.size <= 0) errors.push('INVALID_BLOB');
+    else if (!ALLOWED_IMG_MIMES.has(String(payload.blob.type||'').toLowerCase())) errors.push('IMAGE_MIME_NOT_ALLOWED');
+  }
+  const reqSet = new Set(def.required);
+  const extensionKeys = Object.keys(payload).filter(k => !reqSet.has(k));
+  return { valid: errors.length === 0, errors, extensionKeys };
+}
+
+function registerHandler(domain, fn, meta = {}){
+  if (typeof domain !== 'string' || !domain.trim() || typeof fn !== 'function') {
+    return { registered:false, reason:'INVALID_HANDLER_REGISTRATION' };
+  }
+  const key = domain.trim();
+  handlers.set(key, fn);
+  handlerMeta.set(key, { version: String(meta.version||'18.2.0'), sideEffects: String(meta.sideEffects||'STAGING_ONLY') });
+  return { registered:true, domain:key, ...handlerMeta.get(key) };
+}
+
+// Built-in staging-only handlers for ADP-001..ADP-004 (ADP-005..ADP-015 are registered by inicet-v2163-destination-handlers)
+registerHandler('image-vault', (p) => ({ schema:'ImageStageV1', status:'STAGED_FOR_REVIEW', imageId:p.imageId, occurrenceId:p.occurrenceId, pageId:p.pageId, canonicalWrite:false }), { version:'18.2.0', sideEffects:'STAGING_ONLY' });
+registerHandler('parsing', (p) => ({ schema:'ParsedSourceV1', status:'STAGED_FOR_REVIEW', sourceId:p.sourceId, pageId:p.pageId, parsedFormat:'PDF_TEXT', canonicalWrite:false }), { version:'18.2.0', sideEffects:'STAGING_ONLY' });
+registerHandler('provenance', (p) => ({ schema:'ProvenanceRecordV1', status:'STAGED_FOR_REVIEW', provenanceValidated:true, sourceId:p.sourceId, pageId:p.pageId, canonicalWrite:false }), { version:'18.2.0', sideEffects:'STAGING_ONLY' });
+registerHandler('reconciliation', (p) => ({ schema:'ReconciliationCandidateV1', status:'STAGED_FOR_REVIEW', reconciliationStatus:'STAGED_FOR_HUMAN_REVIEW', sourceId:p.sourceId, occurrenceId:p.occurrenceId, canonicalWrite:false }), { version:'18.2.0', sideEffects:'STAGING_ONLY' });
+
+async function execute(id, envelope){
+  const def = defMap.get(id);
+  const requestId = envelope?.requestId || null;
+  if (!def) return { status:'QUARANTINED', contractId:id, requestId, reason:'UNKNOWN_ADAPTER_CONTRACT', errors:['UNKNOWN_ADAPTER_CONTRACT'], canonicalWrite:false };
+  const v = validatePayload(id, envelope?.payload);
+  if (!v.valid) return { status:'QUARANTINED', contractId:id, contractVersion:def.version, requestId, from:def.from, to:def.to, reason:'PAYLOAD_VALIDATION_FAILED', errors:v.errors, canonicalWrite:false };
+  const fn = handlers.get(def.to);
+  if (typeof fn !== 'function') return { status:'BLOCKED_NO_DESTINATION_HANDLER', contractId:id, contractVersion:def.version, requestId, from:def.from, to:def.to, errors:['HANDLER_NOT_REGISTERED:'+def.to], canonicalWrite:false };
+  try {
+    const out = await fn(envelope.payload, { contract:def, requestId });
+    return { status:'STAGED_OUTPUT', contractId:id, contractVersion:def.version, requestId, from:def.from, to:def.to, payload:out, canonicalWrite:false };
+  } catch (err) {
+    return { status:'HANDLER_ERROR', contractId:id, contractVersion:def.version, requestId, from:def.from, to:def.to, errors:[String(err?.message||err)], canonicalWrite:false };
+  }
+}
+
+function audit(){
+  return {
+    version:'18.2.0',
+    adapters: adapterDefinitions.map(d => ({ ...d, hasHandler: handlers.has(d.to) })),
+    handlerDomains: [...handlers.keys()],
+    parsers: [{ id:'PAR-003', bound:true }]
+  };
+}
+
+if (!root.INICET_V2010) {
+  root.INICET_V2010 = Object.freeze({ version:'20.1.0', validatePayload });
+}
+if (!root.INICET_V1820) {
+  root.INICET_V1820 = Object.freeze({ version:'18.2.0', adapterDefinitions, registerHandler, execute, audit });
+}
+})(window);
+</script>
 <script id="inicet-v2020-three-arrow-pipeline-audit">
 (function(root){
 'use strict';
@@ -11005,7 +11251,8 @@ root.document?.getElementById('v2020-export')?.addEventListener('click',exportRe
  }));
  const saveImageBlob=async(imageId,blob,metadata={})=>{
   if(!imageId||!v2165IsBlob(blob)||blob.size<=0)return false;
-  const rec={imageId:String(imageId),blob,mimeType:blob.type||'application/octet-stream',byteSize:blob.size,savedAt:new Date().toISOString()};
+  if(!['image/png','image/jpeg','image/webp'].includes(String(blob.type||'').toLowerCase()))return false;
+  const rec={imageId:String(imageId),blob,mimeType:blob.type,byteSize:blob.size,savedAt:new Date().toISOString()};
   await put('imageBlobs',rec);
   const rb=await get('imageBlobs',String(imageId));
   if(!rb?.blob||rb.blob.size!==blob.size||rb.mimeType!==rec.mimeType)throw new Error('IMAGE_BLOB_READBACK_MISMATCH');
@@ -11868,7 +12115,9 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
             origin: f.origin === 'trap' ? 'trap' : f.origin === 'bridge' ? 'bridge' : 'pdf',
             cue: String(f.cue || (f.statement || f.title || '').slice(0, 40) || `Fact ${i + 1}`),
             hintQ: String(f.hintQ || `Recall key point ${i + 1} for ${cand.title || 'topic'}`),
-            patchScript: '',
+            patchScript: String(f.patchScript || f.explanation || '').trim(),
+            priority: f.priority || null,
+            externalVerification: f.externalVerification || null,
             patchRecorded: false,
             sourcePageIds: f.sourcePageIds || [],
             visualImages: (() => {
@@ -12295,44 +12544,79 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       (typeof flushConductorClock === 'function' ? flushConductorClock : root.flushConductorClock)?.();
       const kb = getKbStore();
       const list = getPuzzlesList();
+      const backupIso = new Date().toISOString();
+      root.INICET_STORAGE?.markBackupDone?.();
       const lsSnapshot = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('inicet_')) lsSnapshot[k] = localStorage.getItem(k);
+        if (!k || !k.toLowerCase().startsWith('inicet_')) continue;
+        let val = localStorage.getItem(k);
+        if (k === 'inicet_studio_cfg_v2' && typeof val === 'string') {
+          try {
+            const cfgObj = JSON.parse(val);
+            if (cfgObj && typeof cfgObj === 'object' && !Array.isArray(cfgObj)) {
+              const hadKey = !!(cfgObj.geminiKey || cfgObj.groqKey || cfgObj.apiKey);
+              delete cfgObj.geminiKey;
+              delete cfgObj.groqKey;
+              delete cfgObj.apiKey;
+              if (hadKey) cfgObj._apiKeysRedacted = true;
+              val = JSON.stringify(cfgObj);
+            }
+          } catch {}
+        }
+        lsSnapshot[k] = val;
       }
-      // Collect Image Vault blobs
+      if (!lsSnapshot['inicet_last_backup_at_v1']) lsSnapshot['inicet_last_backup_at_v1'] = backupIso;
+
+      const mediaWarnings = [];
+      // Collect Image Vault blobs from INICET_IMAGE_VAULT_DB / imageBlobs
       const imageEntries = [];
       try {
-        const imgDb = await new Promise((res, rej) => { const q = indexedDB.open('INICET_IMAGE_VAULT_DB'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-        if (imgDb.objectStoreNames.contains('imageBlobs')) {
-          const rows = await new Promise((res, rej) => { const tx = imgDb.transaction('imageBlobs', 'readonly'); const rq = tx.objectStore('imageBlobs').getAll(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => rej(rq.error); });
-          for (const row of rows) {
-            if (row?.imageId && row.blob instanceof Blob) {
-              imageEntries.push({ imageId: row.imageId, mimeType: row.blob.type || 'image/png', dataUrl: await blobToDataUrl(row.blob) });
+        const imgDb = await new Promise((res, rej) => { const q = indexedDB.open('INICET_IMAGE_VAULT_DB'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error || new Error('INICET_IMAGE_VAULT_DB open failed')); });
+        try {
+          if (imgDb.objectStoreNames.contains('imageBlobs')) {
+            const rows = await new Promise((res, rej) => { const tx = imgDb.transaction('imageBlobs', 'readonly'); const rq = tx.objectStore('imageBlobs').getAll(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => rej(rq.error || new Error('imageBlobs read failed')); });
+            for (const row of rows) {
+              if (row?.imageId && row.blob instanceof Blob) {
+                imageEntries.push({ imageId: row.imageId, mimeType: row.blob.type || 'image/png', dataUrl: await blobToDataUrl(row.blob) });
+              }
             }
+          } else {
+            mediaWarnings.push('Image Vault store "imageBlobs" missing.');
           }
-        }
-        imgDb.close();
-      } catch {}
-      // Collect Audio blobs
+        } finally { imgDb.close(); }
+      } catch (e) {
+        mediaWarnings.push('Image backup read warning: ' + String(e?.message || e));
+      }
+
+      // Collect Audio blobs from inicet_voice_puzzle_studio_v2 / audio_clips (NOT INICET_CORE_ENGINE / audioBlobs)
       const audioEntries = [];
       try {
-        const audDb = await new Promise((res, rej) => { const q = indexedDB.open('INICET_CORE_ENGINE'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-        if (audDb.objectStoreNames.contains('audioBlobs')) {
-          const keys = await new Promise((res, rej) => { const tx = audDb.transaction('audioBlobs', 'readonly'); const rq = tx.objectStore('audioBlobs').getAllKeys(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => rej(rq.error); });
-          for (const key of keys) {
-            const blob = await new Promise((res) => { const tx = audDb.transaction('audioBlobs', 'readonly'); const rq = tx.objectStore('audioBlobs').get(key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); });
-            if (blob instanceof Blob) {
-              audioEntries.push({ key: String(key), mimeType: blob.type || 'audio/webm', dataUrl: await blobToDataUrl(blob) });
+        const audDb = await new Promise((res, rej) => { const q = indexedDB.open('inicet_voice_puzzle_studio_v2'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error || new Error('inicet_voice_puzzle_studio_v2 open failed')); });
+        try {
+          if (audDb.objectStoreNames.contains('audio_clips')) {
+            const keys = await new Promise((res, rej) => { const tx = audDb.transaction('audio_clips', 'readonly'); const rq = tx.objectStore('audio_clips').getAllKeys(); rq.onsuccess = () => res(rq.result || []); rq.onerror = () => rej(rq.error || new Error('audio_clips getAllKeys failed')); });
+            for (const key of keys) {
+              const blob = await new Promise((res, rej) => { const tx = audDb.transaction('audio_clips', 'readonly'); const rq = tx.objectStore('audio_clips').get(key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => rej(rq.error || new Error('audio_clips get failed')); });
+              if (blob instanceof Blob) {
+                audioEntries.push({ key: String(key), mimeType: blob.type || 'audio/webm', dataUrl: await blobToDataUrl(blob) });
+              }
             }
+          } else {
+            mediaWarnings.push('Voice audio store "audio_clips" missing.');
           }
-        }
-        audDb.close();
-      } catch {}
+        } finally { audDb.close(); }
+      } catch (e) {
+        mediaWarnings.push('Audio backup read warning: ' + String(e?.message || e));
+      }
 
       const bundle = {
         schema: 'inicet.unified-backup.v1',
-        exportedAt: new Date().toISOString(),
+        exportedAt: backupIso,
+        apiKeysRedacted: true,
+        audioDatabase: 'inicet_voice_puzzle_studio_v2',
+        audioStore: 'audio_clips',
+        mediaWarnings,
         puzzles: list,
         v11KB: kb,
         localStorage: lsSnapshot,
@@ -12342,11 +12626,12 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
       const url = URL.createObjectURL(blob), a = root.document.createElement('a');
       a.href = url;
-      a.download = `INICET_Studio_Full_Backup_${new Date().toISOString().slice(0,10)}.json`;
+      a.download = `INICET_Studio_Full_Backup_${backupIso.slice(0,10)}.json`;
       root.document.body.appendChild(a); a.click();
       setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
-      root.INICET_STORAGE?.markBackupDone?.(); root.INICET_STORAGE?.renderQuotaBadge?.('lib-storage-badge');
-      (typeof showToast === 'function' ? showToast : root.showToast)?.(`Unified Backup exported: ${list.length} puzzles, ${imageEntries.length} images, ${audioEntries.length} audio clips!`);
+      root.INICET_STORAGE?.renderQuotaBadge?.('lib-storage-badge');
+      const warnTxt = mediaWarnings.length ? ` ⚠ ${mediaWarnings.length} warning(s)` : '';
+      (typeof showToast === 'function' ? showToast : root.showToast)?.(`Unified Backup exported: ${list.length} puzzles, ${imageEntries.length} images, ${audioEntries.length} audio clips (API keys redacted).${warnTxt}`);
     } catch (e) {
       (typeof showToast === 'function' ? showToast : root.showToast)?.('Backup failed: ' + e.message);
     }
@@ -12355,6 +12640,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   async function importUnifiedBackup(event) {
     const file = event?.target?.files?.[0];
     if (!file) return;
+    const clearInput = () => { try { if (event?.target) event.target.value = ''; } catch {} };
     try {
       const parsed = JSON.parse(await file.text());
       if (parsed?.schema !== 'inicet.unified-backup.v1') {
@@ -12362,14 +12648,62 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         if (typeof root.importBackupJSON === 'function') return root.importBackupJSON(event);
         throw new Error('Unrecognized backup format.');
       }
+      const puzCount = Array.isArray(parsed.puzzles) ? parsed.puzzles.length : 0;
+      const factCount = Array.isArray(parsed.v11KB?.facts) ? parsed.v11KB.facts.length : 0;
+      const imgCount = Array.isArray(parsed.imageBlobs) ? parsed.imageBlobs.length : 0;
+      const audCount = Array.isArray(parsed.audioBlobs) ? parsed.audioBlobs.length : 0;
+      const lsCount = parsed.localStorage && typeof parsed.localStorage === 'object' ? Object.keys(parsed.localStorage).length : 0;
+      const msg = `Restore Unified Backup?\n\nThis will overwrite current local data with:\n• ${puzCount} puzzle(s)\n• ${factCount} KB fact(s)\n• ${imgCount} image blob(s)\n• ${audCount} audio clip(s)\n• ${lsCount} settings/state key(s)\n\nA safety snapshot of your current state will be saved before restoring.`;
+      if (!root.confirm(msg)) {
+        clearInput();
+        (typeof showToast === 'function' ? showToast : root.showToast)?.('Restore cancelled. No changes were made.');
+        return;
+      }
+
+      // Save safety snapshot before mutating state
+      const priorLs = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.toLowerCase().startsWith('inicet_') && k !== 'inicet_pre_restore_safety_v1') priorLs[k] = localStorage.getItem(k);
+      }
+      const safetySnapshot = {
+        createdAt: new Date().toISOString(),
+        localStorage: priorLs,
+        puzzles: getPuzzlesList(),
+        v11KB: getKbStore()
+      };
+      root.__INICET_PRE_RESTORE_SNAPSHOT = safetySnapshot;
+      try { localStorage.setItem('inicet_pre_restore_safety_v1', JSON.stringify({ createdAt: safetySnapshot.createdAt, keyCount: Object.keys(priorLs).length, puzzleCount: safetySnapshot.puzzles.length })); } catch {}
+
+      // Capture existing API keys so redacted backups never wipe them
+      let existingCfg = null;
+      try { existingCfg = JSON.parse(localStorage.getItem('inicet_studio_cfg_v2') || 'null'); } catch {}
+
       if (parsed.localStorage && typeof parsed.localStorage === 'object') {
-        Object.entries(parsed.localStorage).forEach(([k, v]) => { if (k.startsWith('inicet_') && typeof v === 'string') { try { localStorage.setItem(k, v); } catch {} } });
+        Object.entries(parsed.localStorage).forEach(([k, v]) => {
+          if (!k || !k.toLowerCase().startsWith('inicet_') || typeof v !== 'string') return;
+          if (k === 'inicet_studio_cfg_v2') {
+            try {
+              const incomingCfg = JSON.parse(v);
+              if (incomingCfg && typeof incomingCfg === 'object' && !Array.isArray(incomingCfg)) {
+                if (existingCfg?.geminiKey && !incomingCfg.geminiKey) incomingCfg.geminiKey = existingCfg.geminiKey;
+                if (existingCfg?.groqKey && !incomingCfg.groqKey) incomingCfg.groqKey = existingCfg.groqKey;
+                if (existingCfg?.apiKey && !incomingCfg.apiKey) incomingCfg.apiKey = existingCfg.apiKey;
+                delete incomingCfg._apiKeysRedacted;
+                v = JSON.stringify(incomingCfg);
+              }
+            } catch {}
+          }
+          try { localStorage.setItem(k, v); } catch {}
+        });
       }
-      if (parsed.v11KB && root.INICET_STORAGE?.saveKB) {
-        await root.INICET_STORAGE.saveKB(parsed.v11KB);
+      if (parsed.v11KB) {
+        if (root.INICET_STORAGE?.saveKB) await root.INICET_STORAGE.saveKB(parsed.v11KB);
+        try { localStorage.setItem(typeof V11_KB_KEY !== 'undefined' ? V11_KB_KEY : 'inicet_v11_canonical_knowledge_v1', JSON.stringify(parsed.v11KB)); } catch {}
       }
-      if (Array.isArray(parsed.puzzles) && root.INICET_STORAGE?.savePuzzles) {
-        await root.INICET_STORAGE.savePuzzles(parsed.puzzles);
+      if (Array.isArray(parsed.puzzles)) {
+        if (root.INICET_STORAGE?.savePuzzles) await root.INICET_STORAGE.savePuzzles(parsed.puzzles);
+        try { localStorage.setItem(typeof LS_DATA_KEY !== 'undefined' ? LS_DATA_KEY : 'inicet_studio_puzzles_v2', JSON.stringify(parsed.puzzles)); } catch {}
       }
       if (Array.isArray(parsed.imageBlobs) && parsed.imageBlobs.length && typeof saveImageBlob === 'function') {
         for (const im of parsed.imageBlobs) {
@@ -12377,13 +12711,16 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         }
       }
       if (Array.isArray(parsed.audioBlobs) && parsed.audioBlobs.length && typeof saveBlob === 'function') {
+        if (typeof openAppDB === 'function' && !dbHandle) await openAppDB();
         for (const au of parsed.audioBlobs) {
           if (au?.key && au?.dataUrl) await saveBlob(au.key, await dataUrlToBlob(au.dataUrl));
         }
       }
-      (typeof showToast === 'function' ? showToast : root.showToast)?.(`Restored full backup (${parsed.imageBlobs?.length || 0} images, ${parsed.audioBlobs?.length || 0} audio). Reloading…`);
+      clearInput();
+      (typeof showToast === 'function' ? showToast : root.showToast)?.(`Restored full backup (${imgCount} images, ${audCount} audio). Reloading…`);
       setTimeout(() => root.location.reload(), 900);
     } catch (e) {
+      clearInput();
       (typeof showToast === 'function' ? showToast : root.showToast)?.('Restore failed: ' + e.message);
     }
   }
@@ -12619,13 +12956,48 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const card = el?.closest?.('.card');
       if (card) card.style.display = 'none';
     });
-    // Safe one-time migration from localStorage -> INICET_COURSE_DB (IndexedDB)
-    root.INICET_STORAGE?.migrateFromLocalStorage?.(
-      root.INICET_READER_GET_KB(),
-      root.INICET_READER_GET_PUZZLES()
-    ).then(() => {
+    // Hydrate from INICET_COURSE_DB if localStorage is empty/missing, then migrate if IDB is empty
+    (async () => {
+      let hydrated = false;
+      try {
+        const storage = root.INICET_STORAGE;
+        if (storage?.loadKB) {
+          const idbKB = await storage.loadKB();
+          const lsKbRaw = (() => { try { return localStorage.getItem(typeof V11_KB_KEY !== 'undefined' ? V11_KB_KEY : 'inicet_v11_canonical_knowledge_v1'); } catch { return null; } })();
+          const curKB = root.INICET_READER_GET_KB();
+          const idbFacts = Array.isArray(idbKB?.facts) ? idbKB.facts.length : 0;
+          const curFacts = Array.isArray(curKB?.facts) ? curKB.facts.length : 0;
+          if (idbKB && typeof idbKB === 'object' && (!lsKbRaw || (curFacts === 0 && idbFacts > 0))) {
+            if (typeof v11KB !== 'undefined') v11KB = idbKB;
+            hydrated = true;
+          }
+        }
+        if (storage?.loadPuzzles) {
+          const idbPuz = await storage.loadPuzzles();
+          const lsPuzRaw = (() => { try { return localStorage.getItem(typeof LS_DATA_KEY !== 'undefined' ? LS_DATA_KEY : 'inicet_studio_puzzles_v2'); } catch { return null; } })();
+          if (Array.isArray(idbPuz) && idbPuz.length && !lsPuzRaw) {
+            if (typeof puzzles !== 'undefined') {
+              puzzles = idbPuz;
+              if (typeof ensureRevisionMeta === 'function') puzzles.forEach(ensureRevisionMeta);
+            }
+            hydrated = true;
+          }
+        }
+        if (hydrated) {
+          if (typeof v11RenderKB === 'function') v11RenderKB();
+          if (typeof renderTaxonomyTree === 'function') renderTaxonomyTree();
+          if (typeof renderActivePuzzle === 'function') renderActivePuzzle();
+          root.INICET_READER?.render?.();
+          root.INICET_FSRS_PLANNER?.renderDashboard?.();
+          root.INICET_FLOW?.renderFsrsQueue?.();
+        }
+        await storage?.migrateFromLocalStorage?.(
+          root.INICET_READER_GET_KB(),
+          root.INICET_READER_GET_PUZZLES()
+        );
+      } catch {}
       root.INICET_STORAGE?.renderQuotaBadge?.('lib-storage-badge');
-    });
+    })();
     root.INICET_READER?.render?.();
     root.INICET_FSRS_PLANNER?.renderDashboard?.();
     root.INICET_FSRS_PLANNER?.renderSprintCard?.();

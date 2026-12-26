@@ -112,21 +112,24 @@
       }
     }
     let dupContent = 0;
+    let dupConflicts = 0;
     try {
       if (typeof checkPuzzleDuplicates === 'function' && Array.isArray(puzzles) && puzzles.length) {
         const dr = checkPuzzleDuplicates(puzzles, { scope: 'all' });
         dupContent = dr.exact;
+        dupConflicts = dr.conflicts || 0;
       }
     } catch {}
     if (dupPieceIds) issues.push(`${dupPieceIds} duplicate piece ID(s) detected.`);
     if (missingPatchBlobs) issues.push(`${missingPatchBlobs} piece(s) marked "Patched" have missing audio blobs in IndexedDB.`);
     if (staleMasterKeys) issues.push(`${staleMasterKeys} promoted primary audio key(s) reference deleted/missing blobs.`);
     if (dupContent) issues.push(`${dupContent} exact duplicate puzzle piece(s) found — click 🔍 Check Duplicates in 3. Puzzle.`);
-    const status = (dupPieceIds || missingPatchBlobs || staleMasterKeys) ? 'FAIL' : dupContent ? 'WARN' : 'PASS';
+    if (dupConflicts) issues.push(`${dupConflicts} clinical conflict(s) detected across puzzle pieces — review before deleting (click 🔍 Check Duplicates in 3. Puzzle).`);
+    const status = (dupPieceIds || missingPatchBlobs || staleMasterKeys) ? 'FAIL' : (dupContent || dupConflicts) ? 'WARN' : 'PASS';
     return {
       name: '3 · Puzzle Builder & Voice Patch Audio',
       status,
-      summary: `${puzzles.length} puzzle(s) · ${totalPieces} piece(s) · ${missingPatchBlobs} missing patch blob(s)${dupContent ? ` · ${dupContent} dup(s)` : ''}`,
+      summary: `${puzzles.length} puzzle(s) · ${totalPieces} piece(s) · ${missingPatchBlobs} missing patch blob(s)${dupContent ? ` · ${dupContent} dup(s)` : ''}${dupConflicts ? ` · ${dupConflicts} conflict(s)` : ''}`,
       issues
     };
   }
@@ -288,24 +291,51 @@
   }
 
   // === Puzzle Duplicate & Overlap Scanner (Zero-API, single-pass indexed) ===
+  const SYM_RE = /[><=≥≤↑↓→]/g;
+  const SYM_TEST_RE = /[><=≥≤↑↓→]/;
   const normText = (s) => String(s ?? '').normalize('NFKC').toLowerCase()
     .replace(/['’‘]/g, "'")
-    .replace(/[^\p{L}\p{N}%+./ -]/gu, ' ')
+    .replace(/>=/g, '≥')
+    .replace(/<=/g, '≤')
+    .replace(/[^\p{L}\p{N}%+./><=≥≤↑↓→ -]/gu, ' ')
+    .replace(/([><=≥≤↑↓→])/g, ' $1 ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.,;:!?/ -]+|[.,;:!?/ -]+$/g, '')
+    .trim();
+  const baseNormText = (norm) => norm
+    .replace(SYM_RE, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[.,;:!?/ -]+|[.,;:!?/ -]+$/g, '')
     .trim();
   const STOP_WORDS = new Set(['the','and','for','with','from','that','this','are','was','were','have','has','had','but','into','over','under','when','what','which','while','where','then','than','also','most','more','less','very','can','may','only','its','their','been','being','used','cause','causes','common']);
   const NEG_RE = /\b(?:no|not|without|never|absent|except|contraindicated|negative|positive)\b/g;
   const NUM_RE = /\b\d+(?:\.\d+)?(?:\s*(?:%|mg|mcg|g|kg|ml|mm|cm|iu|units?|days?|hours?|hrs?|min))?\b/g;
+  const CTX_RE = /\b(?:left|right|anterior|posterior|superior|inferior|upper|lower|proximal|distal|adult|adults|pediatric|paediatric|neonate|neonates|neonatal|pregnant|pregnancy)\b/g;
+  const SPINE_RE = /\b[ctls]\d{1,2}\b/g;
+  const ROUTE_RE = /\b(?:iv|im|po|sc|pr|sl|io)\b/g;
+  const ION_RE = /\b(?:na\+|k\+|ca2\+|mg2\+|cl-|hco3-)(?=\s|$|[.,;:!?/()])/g;
+  const CLINICAL_SHORT_RE = /^(?:no|not|bp|na|na\+|k|k\+|ca|ca2\+|cl|cl-|mg|mg2\+|ml|kg|iu|mm|cm|vs|iv|im|po|sc|pr|sl|io|[ctls]\d{1,2})$/;
   const clinicalSig = (norm) => ({
     neg: (norm.match(NEG_RE) || []).sort().join('|'),
-    num: (norm.match(NUM_RE) || []).sort().join('|')
+    num: (norm.match(NUM_RE) || []).sort().join('|'),
+    sym: (norm.match(SYM_RE) || []).sort().join('|'),
+    ctx: (norm.match(CTX_RE) || []).sort().join('|'),
+    spine: (norm.match(SPINE_RE) || []).sort().join('|'),
+    route: (norm.match(ROUTE_RE) || []).sort().join('|'),
+    ion: (norm.match(ION_RE) || []).sort().join('|')
   });
-  const hasClinicalDiff = (sigA, sigB) => (sigA.neg !== sigB.neg) || (sigA.num !== sigB.num);
+  const hasClinicalDiff = (sigA, sigB) =>
+    (sigA.neg !== sigB.neg) ||
+    (sigA.num !== sigB.num) ||
+    (sigA.sym !== sigB.sym) ||
+    (sigA.ctx !== sigB.ctx) ||
+    (sigA.spine !== sigB.spine) ||
+    (sigA.route !== sigB.route) ||
+    (sigA.ion !== sigB.ion);
   const toTokens = (norm) => new Set(
     norm.split(' ')
-      .map((w) => w.replace(/^[.,;:!?/+-]+|[.,;:!?/+-]+$/g, ''))
-      .filter((w) => w && !STOP_WORDS.has(w) && (w.length >= 3 || /\d/.test(w) || /^(?:no|not|mg|ml|kg|iu|mm|cm|vs)$/.test(w)))
+      .map((w) => w.replace(/^[.,;:!?/+-]+|[.,;:!?/-]+$/g, ''))
+      .filter((w) => w && !SYM_TEST_RE.test(w) && !STOP_WORDS.has(w) && (w.length >= 3 || /\d/.test(w) || CLINICAL_SHORT_RE.test(w)))
   );
   const jaccard = (a, b) => {
     if (!a.size || !b.size) return 0;
@@ -326,6 +356,7 @@
       for (const pc of (p.pieces || [])) {
         const raw = String(pc.fact || pc.patchScript || pc.content || '').trim();
         const norm = normText(raw);
+        const baseNorm = baseNormText(norm);
         const cueRaw = String(pc.cue || '').trim();
         const cueNorm = normText(cueRaw);
         items.push({
@@ -336,6 +367,7 @@
           cueNorm,
           raw,
           norm,
+          baseNorm,
           tokens: toTokens(norm),
           clin: clinicalSig(norm)
         });
@@ -350,8 +382,9 @@
       return x < y ? `${x}|${y}` : `${y}|${x}`;
     };
 
-    // 1. Exact duplicate facts (O(N))
+    // 1. Exact duplicate facts (O(N)) — run clinicalSig guard before marking EXACT_DUPLICATE
     const exactMap = new Map();
+    const baseMap = new Map();
     for (const it of items) {
       if (!it.norm) continue;
       if (exactMap.has(it.norm)) {
@@ -359,10 +392,38 @@
         const pk = pairKey(orig, it);
         if (!seenPairs.has(pk)) {
           seenPairs.add(pk);
-          findings.push({ kind: 'EXACT_DUPLICATE', score: 1, shared: [], keep: orig, dup: it });
+          const clinDiff = hasClinicalDiff(orig.clin, it.clin);
+          findings.push({
+            kind: clinDiff ? 'CLINICAL_CONFLICT' : 'EXACT_DUPLICATE',
+            score: 1,
+            shared: [],
+            clinicalDiff: clinDiff,
+            keep: orig,
+            dup: it
+          });
         }
       } else {
         exactMap.set(it.norm, it);
+      }
+      // Symbol-stripped collision check (e.g. "BP > 180" vs "BP < 180", "Potassium ↑" vs "Potassium ↓")
+      if (it.baseNorm) {
+        if (baseMap.has(it.baseNorm)) {
+          const orig = baseMap.get(it.baseNorm);
+          const pk = pairKey(orig, it);
+          if (!seenPairs.has(pk) && hasClinicalDiff(orig.clin, it.clin)) {
+            seenPairs.add(pk);
+            findings.push({
+              kind: 'CLINICAL_CONFLICT',
+              score: 1,
+              shared: [],
+              clinicalDiff: true,
+              keep: orig,
+              dup: it
+            });
+          }
+        } else {
+          baseMap.set(it.baseNorm, it);
+        }
       }
     }
 
@@ -487,7 +548,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                     <span class="pill-mini ${clsOf(f.kind)}">${labelOf(f.kind)}</span>
-                    <span style="font-size:10.5px;color:#cbd5e1;">${Math.round(f.score * 100)}% similarity${f.shared.length ? ` · shared: ${esc(f.shared.join(', '))}` : ''}${f.clinicalDiff ? ' · negation/dose differs!' : ''}</span>
+                    <span style="font-size:10.5px;color:#cbd5e1;">${Math.round(f.score * 100)}% similarity${f.shared.length ? ` · shared: ${esc(f.shared.join(', '))}` : ''}${f.clinicalDiff ? ' · clinical detail differs!' : ''}</span>
                   </div>
                   <button type="button" class="btn btn-soft-rose" style="min-height:22px;padding:0 8px;font-size:10px;" onclick="INICET_PIG.removeDupPiece('${esc(f.dup.puzzleId)}','${esc(f.dup.pieceId)}')">🗑 Remove Duplicate</button>
                 </div>
