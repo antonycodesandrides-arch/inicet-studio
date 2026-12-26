@@ -120,7 +120,75 @@ if (kp.status !== 'PASS' || fp.status !== 'PASS' || fpBad.status !== 'FAIL') {
   console.log('PASS: Smart Pig pipeline integrity unit tests passed');
 }
 
-// 4. Validate both index.html and debug.html
+// 4. Strict Button Route & Cross-Pipeline Contract Matrix check
+{
+  const idxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const modSrc = ['src/storage.js', 'src/reader.js', 'src/fsrs-planner.js', 'src/pipeline-pig.js']
+    .map((f) => fs.readFileSync(path.join(root, f), 'utf8'))
+    .join('\n');
+  const allCode = idxHtml + '\n' + modSrc;
+  const contractErrs = [];
+
+  // 4a. No visible button routes to hidden/removed pdf or transcript tabs
+  for (const m of idxHtml.matchAll(/<button\b([^>]*)>/g)) {
+    const attrs = m[1];
+    const hidden = /style="[^"]*display\s*:\s*none/.test(attrs);
+    const onclick = (attrs.match(/onclick="([^"]*)"/) || [])[1] || '';
+    if (!hidden && /switchStudioTab\(['"](pdf|transcript)['"]\)/.test(onclick)) {
+      contractErrs.push(`Visible button routes to removed tab: ${onclick}`);
+    }
+  }
+
+  // 4b. switchStudioTab remaps legacy pdf/transcript tabs & keeps drawer hidden
+  if (!idxHtml.includes("if (tab === 'pdf') tab = 'knowledge';") || !idxHtml.includes("if (tab === 'transcript') tab = 'recall';")) {
+    contractErrs.push('switchStudioTab missing legacy pdf/transcript remap');
+  }
+
+  // 4c. startNextConductorBlock never routes to removed 'transcript' tab & uses 40/35/25 Patch/Recall/FSRS
+  const snbMatch = idxHtml.match(/function startNextConductorBlock\(\)\s*\{([\s\S]*?)\n\s*\}\n\s*function runDeltaAndIbqSelfTests/);
+  if (!snbMatch) {
+    contractErrs.push('startNextConductorBlock function boundary not found');
+  } else {
+    const body = snbMatch[1];
+    if (body.includes("'transcript'")) contractErrs.push("startNextConductorBlock still references removed 'transcript' tab");
+    if (!body.includes('switchStudioTab(nextTab)')) contractErrs.push('startNextConductorBlock must route via switchStudioTab(nextTab)');
+    if (body.includes("display = activeStudioTab === 'recall' ? 'block'")) contractErrs.push('startNextConductorBlock still re-shows removed drawer-edge-handle');
+  }
+
+  // 4d. recordBlindRecall routes to Step 4 (goToStep(3))
+  const rbrMatch = idxHtml.match(/function recordBlindRecall\(\)\s*\{([\s\S]*?)\n\s*\}/);
+  if (!rbrMatch || !rbrMatch[1].includes('goToStep(3)')) {
+    contractErrs.push('recordBlindRecall must route to goToStep(3) (4. Recall)');
+  }
+
+  // 4e. INICET_STORAGE exports cover every INICET_STORAGE.* call
+  const storageCode = fs.readFileSync(path.join(root, 'src/storage.js'), 'utf8');
+  const exportBlock = storageCode.match(/root\.INICET_STORAGE = Object\.freeze\(\{([\s\S]*?)\}\);/);
+  const exported = new Set([...(exportBlock ? exportBlock[1].matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*)\b/g) : [])].map((x) => x[1]));
+  const called = [...new Set([...allCode.matchAll(/INICET_STORAGE\??\.([a-zA-Z_][a-zA-Z0-9_]*)/g)].map((x) => x[1]))];
+  const missingStorage = called.filter((c) => !exported.has(c));
+  if (missingStorage.length) contractErrs.push(`Missing INICET_STORAGE exports: ${missingStorage.join(', ')}`);
+
+  // 4f. PWC-KB-IMPORT required fields present in v11CommitImport stage call
+  const stageLine = idxHtml.match(/api\.stage\('PWC-KB-IMPORT',[^\n]+/);
+  if (!stageLine || !['sourceId', 'sourceHash', 'validatedImport', 'validationReportId'].every((k) => stageLine[0].includes(k))) {
+    contractErrs.push('PWC-KB-IMPORT stage payload missing required contract fields');
+  }
+
+  // 4g. Recall grade enum aligned across index.html, fsrs-planner, reader, and pipeline-pig
+  if (!['missed', 'partial', 'matched'].every((v) => idxHtml.includes(`value="${v}"`))) {
+    contractErrs.push('Self-compare recall grade options missing missed/partial/matched');
+  }
+
+  if (contractErrs.length) {
+    console.error('FAIL: Button & Cross-Pipeline Contract Matrix:', contractErrs);
+    failures++;
+  } else {
+    console.log('PASS: Button routes & cross-pipeline contract matrix valid');
+  }
+}
+
+// 5. Validate both index.html and debug.html
 checkHtml('index.html');
 checkHtml('debug.html');
 

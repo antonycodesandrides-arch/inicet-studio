@@ -3026,13 +3026,15 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
     
    function switchExamBlock(blk) { activeBlock = blk; ['PRE','PARA','MED','SURG'].forEach(k => document.getElementById(`blk-${k}`).classList.toggle('active', k === blk)); renderTaxonomyTree(); updateHeaderPills(); if (activeStudioTab==='revision') renderRevisionTab(); }
     function switchStudioTab(tab) {
+      if (tab === 'pdf') tab = 'knowledge';
+      if (tab === 'transcript') tab = 'recall';
       activeStudioTab = tab;
       ['knowledge','library','pdf','transcript','puzzle','recall','revision','vault'].forEach(t => {
         document.getElementById(`stab-${t}`)?.classList.toggle('active', t === tab);
         document.getElementById(`pane-${t}`)?.classList.toggle('active', t === tab);
       });
       const dh = document.getElementById('drawer-edge-handle');
-      if (dh) dh.style.display = tab === 'recall' ? 'block' : 'none';
+      if (dh) dh.style.display = 'none';
       if (tab !== 'recall' && typeof togglePuzzleDrawer === 'function') togglePuzzleDrawer(false);
       try {
         if (typeof flushConductorClock === 'function') flushConductorClock();
@@ -5577,13 +5579,13 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
         item => (item.qbankBridge?.missCount || 0) > 0 || (item.lastScore !== null && item.lastScore < 70)
       );
 
-      let nextLane = 'recall';
+      let nextLane = 'patch';
       if (sp.coldStart) {
-        nextLane = (conductorLog.activeLane === 'recall' && hasPatchWork) ? 'patch' : 'recall';
+        nextLane = (conductorLog.activeLane === 'patch') ? 'recall' : (hasPatchWork ? 'patch' : 'recall');
       } else {
         const candidates = [
-          { lane: 'recall', def: (40 - sp.recallPct) / 40 },
-          { lane: 'patch',  def: hasPatchWork ? (35 - sp.patchPct) / 35 : -999 },
+          { lane: 'patch',  def: hasPatchWork ? (40 - sp.patchPct) / 40 : -999 },
+          { lane: 'recall', def: (35 - sp.recallPct) / 35 },
           { lane: 'sim',    def: (r + p) >= 600000 ? (25 - sp.simPct) / 25 : -500 }
         ].sort((a, b) => b.def - a.def);
         nextLane = candidates[0].lane;
@@ -5595,20 +5597,17 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
       dismissStallNudge();
       saveConductorLog();
 
-      activeStudioTab = nextLane === 'patch' ? 'puzzle' : (nextLane === 'sim' ? 'revision' : 'transcript');
-      ['pdf', 'transcript', 'puzzle', 'recall', 'revision', 'vault'].forEach(t => {
-        document.getElementById(`stab-${t}`)?.classList.toggle('active', t === activeStudioTab);
-        document.getElementById(`pane-${t}`)?.classList.toggle('active', t === activeStudioTab);
-      });
+      const nextTab = nextLane === 'patch' ? 'puzzle' : (nextLane === 'sim' ? 'revision' : 'recall');
+      switchStudioTab(nextTab);
       const dh = document.getElementById('drawer-edge-handle');
-      if (dh) dh.style.display = activeStudioTab === 'recall' ? 'block' : 'none';
-      if (activeStudioTab !== 'recall' && typeof togglePuzzleDrawer === 'function') togglePuzzleDrawer(false);
-      if (activeStudioTab === 'revision') renderRevisionTab();
+      if (dh) dh.style.display = 'none';
+      if (nextTab === 'revision') renderRevisionTab();
 
       renderConductorBar();
       renderSessionBudgetBadge();
       syncLaneLockBanner();
-      showToast(`Started ${nextLane.toUpperCase()} block (40/35/25 target).`);
+      const destLabel = nextLane === 'patch' ? 'PATCH → 3. Puzzle' : nextLane === 'sim' ? 'FSRS → 6. FSRS' : 'RECALL → 4. Recall';
+      showToast(`Started ${destLabel} (40% Patch · 35% Recall · 25% FSRS target).`);
     }
 
     function runDeltaAndIbqSelfTests() {
@@ -12157,12 +12156,9 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   }
 
   function recordBlindRecall() {
-    goToStep(1); // Step 2: Record
-    if (typeof setStudioRecMode === 'function') setStudioRecMode('revise');
-    else if (typeof root.setStudioRecMode === 'function') root.setStudioRecMode('revise');
-    else $('rec-mode-revise')?.click();
-    $('main-record-btn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    (typeof showToast === 'function' ? showToast : root.showToast)?.('Uninterrupted Revision mode ready — tap Start Recording for blind recall!');
+    goToStep(3); // Step 4: Blind Recall
+    $('rc-btn-start')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    (typeof showToast === 'function' ? showToast : root.showToast)?.('Blind Recall ready — tap Start to record before revealing the puzzle.');
   }
 
 
