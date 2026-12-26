@@ -10638,7 +10638,10 @@ root.INICET_PDF_UI=Object.freeze({run,selectPdf,openManifestPicker,importManifes
  let invocationLog=[];
  function recordInvocation(event){
   const b=event.target?.closest?.('button');if(!b)return;const row=tag(b);
-  root.__INICET_ACTIVE_ACTOR={actorId:row.actorId,commandId:row.commandId,contractId:row.contractId,adapterId:row.adapterId||null,parserId:row.parserId||null,label:row.label};
+  const prev=root.__INICET_ACTIVE_ACTOR;
+  const sameControl=prev&&event.isTrusted===true&&prev.eventTrusted===true&&(prev.actorId===row.actorId||prev.actorId===b.id);
+  const contractId=(sameControl&&prev.contractId&&!/^ACT-CONTRACT-/.test(String(prev.contractId)))?prev.contractId:row.contractId;
+  root.__INICET_ACTIVE_ACTOR={actorId:sameControl?prev.actorId:row.actorId,commandId:row.commandId,contractId,adapterId:row.adapterId||null,parserId:row.parserId||null,label:row.label,...(sameControl?{eventTrusted:true,at:prev.at}:{})};
   invocationLog.push({actorId:row.actorId,commandId:row.commandId,contractId:row.contractId,adapterId:row.adapterId||null,parserId:row.parserId||null,at:new Date().toISOString(),event:event.type});
   if(invocationLog.length>500)invocationLog=invocationLog.slice(-500);
  }
@@ -10646,7 +10649,7 @@ root.INICET_PDF_UI=Object.freeze({run,selectPdf,openManifestPicker,importManifes
   // Freeze stable actor identities for the 318 audited static buttons before scanning.
   // Dynamic controls added later receive deterministic derived IDs and remain visible in the audit.
   const initialButtons=Array.from(root.document.querySelectorAll?.('button')||[]);
-  initialButtons.forEach((b,i)=>{if(staticActorIds[i]&&!b.getAttribute?.('data-actor-id'))b.setAttribute?.('data-actor-id',staticActorIds[i]);});
+  initialButtons.forEach(b=>{if(b.id&&!b.getAttribute?.('data-actor-id'))b.setAttribute?.('data-actor-id',b.id);});
   scan(root.document);renderAudit();
   root.document.addEventListener('click',recordInvocation,true);
   root.document.addEventListener('submit',event=>{const b=event.submitter;if(b){const row=tag(b);invocationLog.push({actorId:row.actorId,commandId:row.commandId,contractId:row.contractId,at:new Date().toISOString(),event:'submit'});}},true);
@@ -13159,8 +13162,8 @@ if(root.document?.readyState==='loading')root.document.addEventListener('DOMCont
  function captureActor(ev){
    const b=ev.target&&ev.target.closest?ev.target.closest('button,[role="button"],input[type="button"],input[type="submit"]'):null;
    if(!b)return;
-   const actorId=b.dataset?.actorId||b.id||'';
-   const contractId=b.dataset?.actorContractId||actorMap.get(actorId)||null;
+   const actorId=(b.id&&actorMap.has(b.id)?b.id:'')||b.dataset?.actorId||b.id||'';
+   const contractId=(b.id&&actorMap.has(b.id)?actorMap.get(b.id):'')||actorMap.get(actorId)||b.dataset?.actorContractId||null;
    root.__INICET_ACTIVE_ACTOR={actorId,contractId,eventTrusted:ev.isTrusted===true,at:Date.now()};
  }
  root.document?.addEventListener('click',captureActor,true);
@@ -13222,7 +13225,7 @@ if(root.document?.readyState==='loading')root.document.addEventListener('DOMCont
 (function(root){'use strict';
  const P=root.INICET_PROTECTED_WRITE_V21610, A=root.INICET_V1820;
  const out={version:'21.6.20',defenseProfile:'L3',canonicalWrites:0,persistentWrites:0};
- if(!P||!A){root.INICET_SCHEMA_V21620=Object.freeze({audit:()=>({...out,status:'BLOCKED_FOUNDATION_MISSING'})});return;}
+ if(!P){root.INICET_SCHEMA_V21620=Object.freeze({audit:()=>({...out,status:'BLOCKED_FOUNDATION_MISSING'})});return;}
  const stringKeys=new Set(['sourceId','sourceHash','pageId','imageId','occurrenceId','parserId','parserVersion','extractionVersion','puzzleId','knowledgeUnitId','pieceId','transcriptId','text','cardId','due','patchId','patchIds','stagingBatchId','sourceSnapshotId','sourceSchemaVersion','targetSchemaVersion','migrationPlanId','checkpointId','restoreReason','topicId','subtopicId','sourceSubtopicId','targetSubtopicId','targetTopicId','newName','impactPreviewId','clipId','reason','annotationId','mimeType','reviewerId','proposalSource','reviewStatus','migrationBatchId','sourceStore','targetStore','subject','topic','subtopic','origin','fact','cue','script','signalSchemaVersion','signalOrigin','operationId','name','description','spaceId','sourceRevision','expectedRevision','validationReportId']);
  const integerRules={
   pageNumber:{min:1,max:1000000},expectedRevision:{min:0,max:Number.MAX_SAFE_INTEGER},
@@ -13285,7 +13288,7 @@ if(root.document?.readyState==='loading')root.document.addEventListener('DOMCont
     c.id==='ADP-003'?{status:'DEFINED',required:['sourceId','sourceHash','pageId','pageNumber','occurrenceId','parserId','parserVersion','extractionVersion','provenanceValidated']}:
     c.id==='ADP-004'?{status:'BLOCKED',reason:'NO_VERIFIED_RECONCILIATION_DESTINATION'}:{status:'UNSPECIFIED_BLOCKED',reason:'NO_ACCEPTED_OUTPUT_SCHEMA'}):
     {status:'HANDLER_ATTESTATION_REQUIRED',required:['status','canonicalWrite','readbackVerified']}});}
- const adp=A.adapterDefinitions.map(c=>buildContractSchema({id:c.id,version:c.version,required:c.required},'ADP'));
+ const adp=(A?.adapterDefinitions||[]).map(c=>buildContractSchema({id:c.id,version:c.version,required:c.required},'ADP'));
  const pwc=P.contracts.map(c=>buildContractSchema(c,'PWC'));
  const schemas=new Map([...adp,...pwc].map(s=>[s.id,s]));
  const parserIO={
@@ -13298,7 +13301,7 @@ if(root.document?.readyState==='loading')root.document.addEventListener('DOMCont
   'PAR-007':{input:['sourceId','nonempty text','segments with finite ordered nonnegative start/end and nonempty text'],output:['sourceId','text','segments','language','transcriptId']},
   'PAR-008':{input:['nonempty TSV text; each row has at least two fields'],output:['cards','count','format','metadata']}
  };
- const parserSchemas=A.parserDefinitions.map(p=>Object.freeze({id:p.id,version:p.version||'2.0.0',maxBytes:p.maxBytes,
+ const parserSchemas=(A?.parserDefinitions||[]).map(p=>Object.freeze({id:p.id,version:p.version||'2.0.0',maxBytes:p.maxBytes,
   inputSchema:parserIO[p.id]?.input||null,outputRequired:Object.freeze(parserIO[p.id]?.output||[]),inputSchemaStatus:'DEFINED_FROM_IMPLEMENTATION',outputSchemaStatus:'DEFINED_FROM_IMPLEMENTATION'}));
  function validateParserInput(id,input){
   const p=parserSchemas.find(x=>x.id===id);if(!p)return {valid:false,reason:'UNKNOWN_PARSER_SCHEMA'};

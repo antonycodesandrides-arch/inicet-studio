@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Run static checks
-        run: node tests/check.mjs
+        run: node tests/check.mjs && node tests/three-arrow.mjs
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
