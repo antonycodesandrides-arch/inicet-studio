@@ -40,27 +40,41 @@
     let missingVaultBlobs = 0;
     let unlinkedVault = 0;
     let missingPieceBlobs = 0;
+    let orphanedSignals = 0;
 
     const linkedKeys = new Set();
-    for (const p of puzzles) {
+    const extractKey = (im) => {
+      if (!im) return '';
+      if (typeof im === 'string') return im.trim();
+      return String(im.key || im.imageId || im.id || '').trim();
+    };
+    for (const p of (Array.isArray(puzzles) ? puzzles : [])) {
       for (const pc of (p.pieces || [])) {
-        for (const im of (pc.visualImages || [])) {
-          const k = String(im?.key || '');
-          if (!k) continue;
-          linkedKeys.add(k);
-          if (typeof loadImgFn === 'function') {
-            try {
-              const b = await loadImgFn(k);
-              if (!b) missingPieceBlobs++;
-            } catch { missingPieceBlobs++; }
+        const pieceKeys = new Set();
+        for (const arr of [pc.visualImages, pc.images]) {
+          if (!Array.isArray(arr)) continue;
+          for (const im of arr) {
+            const k = extractKey(im);
+            if (!k || pieceKeys.has(k)) continue;
+            pieceKeys.add(k);
+            linkedKeys.add(k);
+            if (typeof loadImgFn === 'function') {
+              try {
+                const b = await loadImgFn(k);
+                if (!b) missingPieceBlobs++;
+              } catch { missingPieceBlobs++; }
+            }
           }
         }
       }
     }
 
-    for (const v of vault) {
-      const id = String(v?.imageId || '');
+    const vaultArr = Array.isArray(vault) ? vault : [];
+    const vaultIds = new Set();
+    for (const v of vaultArr) {
+      const id = String(v?.imageId || '').trim();
       if (!id) continue;
+      vaultIds.add(id);
       if (!linkedKeys.has(id)) unlinkedVault++;
       if (typeof loadImgFn === 'function') {
         try {
@@ -70,14 +84,32 @@
       }
     }
 
+    // Flag orphaned INICET_IMAGE_SIGNAL_REGISTRY_V1 entries whose imageId is no longer in Vault
+    try {
+      const ls = root.localStorage;
+      if (ls && typeof ls.getItem === 'function') {
+        const raw = ls.getItem('INICET_IMAGE_SIGNAL_REGISTRY_V1');
+        if (raw) {
+          const reg = JSON.parse(raw);
+          if (reg && typeof reg === 'object' && !Array.isArray(reg)) {
+            for (const entry of Object.values(reg)) {
+              const imgId = String(entry?.imageId || '').trim();
+              if (imgId && !vaultIds.has(imgId)) orphanedSignals++;
+            }
+          }
+        }
+      }
+    } catch {}
+
     if (missingPieceBlobs) issues.push(`${missingPieceBlobs} puzzle piece image link(s) point to a missing IndexedDB blob.`);
     if (missingVaultBlobs) issues.push(`${missingVaultBlobs} Image Vault metadata entry(ies) have missing pixel blobs.`);
     if (unlinkedVault) issues.push(`${unlinkedVault} Vault image(s) are unlinked — filter by "Unlinked" in 5. Vault or use 📎 Attach Image.`);
-    const status = (missingPieceBlobs || missingVaultBlobs) ? 'FAIL' : unlinkedVault ? 'WARN' : 'PASS';
+    if (orphanedSignals) issues.push(`${orphanedSignals} orphaned image signal registry entry(ies) reference missing/deleted Vault image(s).`);
+    const status = (missingPieceBlobs || missingVaultBlobs) ? 'FAIL' : (unlinkedVault || orphanedSignals) ? 'WARN' : 'PASS';
     return {
       name: '2 · Image-Stack PDF → Vault → Puzzle Links',
       status,
-      summary: `${vault.length} Vault image(s) · ${linkedKeys.size} linked · ${unlinkedVault} unlinked`,
+      summary: `${vaultArr.length} Vault image(s) · ${linkedKeys.size} linked · ${unlinkedVault} unlinked${orphanedSignals ? ` · ${orphanedSignals} orphaned signal(s)` : ''}`,
       issues
     };
   }

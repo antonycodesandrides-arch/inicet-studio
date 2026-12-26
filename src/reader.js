@@ -51,6 +51,22 @@
     return 'core';
   }
 
+  function collectPieceImages(pc) {
+    const out = [];
+    const seen = new Set();
+    const push = (raw) => {
+      if (!raw) return;
+      const isStr = typeof raw === 'string';
+      const key = String(isStr ? raw : (raw.key || raw.imageId || raw.id || '')).trim();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push(isStr ? { key } : { ...raw, key });
+    };
+    if (Array.isArray(pc?.visualImages)) pc.visualImages.forEach(push);
+    if (Array.isArray(pc?.images)) pc.images.forEach(push);
+    return out;
+  }
+
   function collectAllEntries(puzzlesList) {
     const list = Array.isArray(puzzlesList) ? puzzlesList : [];
     const entries = [];
@@ -59,7 +75,8 @@
       for (const pc of (p.pieces || [])) {
         const lastGrade = pc.lastRecallGrade || gradeMap.get(pc.id) || 'unreviewed';
         const kind = classifyPiece(pc);
-        const hasImg = !!(pc.hasVisualImage || (Array.isArray(pc.visualImages) && pc.visualImages.length));
+        const visualImages = collectPieceImages(pc);
+        const hasImg = !!(pc.hasVisualImage || visualImages.length);
         entries.push({
           puzzleId: p.id,
           subject: p.subject || 'General',
@@ -75,7 +92,7 @@
           critical: pc.clinicalCriticality === 'critical',
           kind,
           hasImg,
-          visualImages: pc.visualImages || [],
+          visualImages,
           sourcePageIds: pc.sourcePageIds || p.sourcePageIds || [],
           lastGrade,
           fsrs: pc.fsrs || null
@@ -203,7 +220,7 @@
           </div>
           <div style="font-size:10.5px;color:#94a3b8;margin-top:3px;">Cue: <b style="color:#fde68a;">${esc(it.cue)}</b>${pgTxt}</div>
           ${it.patchScript && it.patchScript !== it.fact ? `<div style="font-size:11px;color:#cbd5e1;margin-top:3px;">↳ ${esc(it.patchScript)}</div>` : ''}
-          ${it.visualImages && it.visualImages.length ? `<div class="reader-thumb-row" data-img-keys="${esc(it.visualImages.map(v => v.key).join(','))}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"></div>` : ''}
+          ${it.visualImages && it.visualImages.length ? `<div class="reader-thumb-row" data-img-keys="${esc(encodeURIComponent(JSON.stringify(it.visualImages.map(v => v.key).filter(Boolean))))}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"></div>` : ''}
         </div>`;
       };
       return `<div class="card reader-group-card">
@@ -226,6 +243,15 @@
   }
 
   let readerBlobUrls = [];
+  function decodeImgKeys(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return [];
+    try {
+      const parsed = JSON.parse(decodeURIComponent(str));
+      if (Array.isArray(parsed)) return parsed.map((s) => String(s || '').trim()).filter(Boolean);
+    } catch {}
+    return str.split(',').map((s) => s.trim()).filter(Boolean);
+  }
   async function hydrateThumbnails() {
     readerBlobUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
     readerBlobUrls = [];
@@ -233,7 +259,7 @@
     if (typeof loadImg !== 'function') return;
     const rows = root.document?.querySelectorAll('#lib-reader-content .reader-thumb-row') || [];
     for (const row of rows) {
-      const keys = String(row.dataset.imgKeys || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const keys = decodeImgKeys(row.dataset.imgKeys);
       row.replaceChildren();
       for (const k of keys) {
         try {
@@ -241,15 +267,32 @@
           if (!blob) continue;
           const url = URL.createObjectURL(blob);
           readerBlobUrls.push(url);
+          const wrap = root.document.createElement('span');
+          wrap.className = 'reader-thumb-wrap';
+          wrap.style.cssText = 'position:relative;display:inline-block;line-height:0;border-radius:7px;overflow:hidden;';
           const img = root.document.createElement('img');
           img.src = url;
           img.alt = k;
           img.title = 'Tap to annotate with iPad Pen';
-          img.style.cssText = 'max-height:110px;max-width:170px;object-fit:contain;border-radius:7px;border:1px solid rgba(129,140,248,.5);background:#020617;cursor:zoom-in;';
+          img.style.cssText = 'display:block;max-height:110px;max-width:170px;object-fit:contain;border-radius:7px;border:1px solid rgba(129,140,248,.5);background:#020617;cursor:zoom-in;';
           img.addEventListener('click', () => {
             if (typeof root.openIbqSketchModal === 'function') root.openIbqSketchModal(k, k);
           });
-          row.appendChild(img);
+          wrap.appendChild(img);
+          try {
+            const inkBlob = await loadImg(`${k}__ink`);
+            if (inkBlob) {
+              const inkUrl = URL.createObjectURL(inkBlob);
+              readerBlobUrls.push(inkUrl);
+              const inkImg = root.document.createElement('img');
+              inkImg.className = 'reader-ink-overlay';
+              inkImg.src = inkUrl;
+              inkImg.alt = `${k} ink annotation`;
+              inkImg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;border-radius:7px;';
+              wrap.appendChild(inkImg);
+            }
+          } catch {}
+          row.appendChild(wrap);
         } catch {}
       }
     }

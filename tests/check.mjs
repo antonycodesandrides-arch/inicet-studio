@@ -233,9 +233,25 @@ if (dupRes.exact !== 1 || dupRes.overlaps < 1 || dupRes.cueCollisions < 1) {
   if (!idxHtml.includes('pendingOccurrences') || !idxHtml.includes("conflictStatus:'GENUINE_CONTRADICTION'") || !idxHtml.includes('v11ClinicalSig')) {
     contractErrs.push('Phase 2 reconciliation fixes (pendingOccurrences / CONFIRM_CONFLICT / v11ClinicalSig) missing');
   }
+  // 4i. Phase 3 Vault CRUD, cross-PDF scoping, untangled audio DB, and mobile layout invariants
+  if (!idxHtml.includes('async function replaceVaultImageBlob(') || !idxHtml.includes('promptReplaceVaultImage(')) {
+    contractErrs.push('replaceVaultImageBlob / Replace UI button missing');
+  }
+  if (/saveBlob\('tagged_images_fallback_v1'|loadBlob\('tagged_images_fallback_v1'/.test(idxHtml)) {
+    contractErrs.push('tagged_images_fallback_v1 must not be stored inside audio_clips via saveBlob/loadBlob');
+  }
+  if (!idxHtml.includes("SUBJECT_AND_TOPIC_REQUIRED")) {
+    contractErrs.push('classifyVaultImage must reject blank subject/topic instead of stamping VERIFIED');
+  }
+  if (!idxHtml.includes('sharedKeepBlob')) {
+    contractErrs.push('removePieceIbqImage must guard shared vault/piece blobs from over-deletion');
+  }
+  if (!idxHtml.includes('mobile-sidebar-toggle')) {
+    contractErrs.push('Mobile collapsible sidebar toggle missing');
+  }
   const swCode = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v15'")) {
-    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v15');
+  if (!swCode.includes("CACHE_NAME = 'inicet-studio-v16'")) {
+    contractErrs.push('sw.js CACHE_NAME must be inicet-studio-v16');
   }
 
   if (contractErrs.length) {

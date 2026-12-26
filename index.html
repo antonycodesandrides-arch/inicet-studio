@@ -428,20 +428,30 @@
     }
     .missing-ids-details > summary { cursor: pointer; font-weight: 800; }
 
+    .mobile-sidebar-toggle { display: none; }
     @media (max-width: 920px) {
+      .top-header { padding: 6px 8px; gap: 4px; flex-wrap: wrap; }
+      .header-left, .header-right { gap: 4px; flex-wrap: wrap; }
+      .brand-title { font-size: 12px; }
+      .top-header .btn, .top-header .mode-pill, .top-header .hy-pill, .top-header .pace-pill, .top-header .api-pill, .top-header .bin-pill { min-height: 26px; padding: 0 7px; font-size: 10px; }
       .conductor-strip { padding: 4px 8px; gap: 4px; }
-      .conductor-strip .btn { min-height: 28px; padding: 0 7px; font-size: 10px; }
-      .conductor-strip .session-budget-pill { padding: 3px 6px; font-size: 9px; }
+      .conductor-strip .btn { min-height: 26px; padding: 0 6px; font-size: 10px; }
+      .conductor-strip .session-budget-pill { padding: 2px 6px; font-size: 9px; }
       .conductor-strip .pill-mini { padding: 2px 5px; font-size: 9px; }
       .conductor-strip > div:first-child { gap: 4px !important; }
-      .eod-bar-wrap { min-width: 160px; }
+      .eod-bar-wrap { min-width: 140px; }
+      .subtopic-banner { padding: 6px 8px; gap: 4px; }
+      .mobile-sidebar-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 9px; font-size: 11px; font-weight: 800; }
       html, body { overflow-y: auto; overflow-x: hidden; height: auto; min-height: 100dvh; -webkit-overflow-scrolling: touch; }
       .app-shell { flex-direction: column; overflow: visible; height: auto; }
       .sidebar { flex: none; width: 100%; max-width: 100%; border-right: none; border-bottom: 1px solid var(--border-strong); }
-      .tree-scroll { max-height: 320px; }
+      .sidebar.mobile-collapsed .block-tabs,
+      .sidebar.mobile-collapsed .sidebar-search-wrap,
+      .sidebar.mobile-collapsed .tree-scroll { display: none; }
+      .tree-scroll { max-height: 220px; }
       .main-studio { height: auto; overflow: visible; }
-      .studio-tabs { flex-wrap: wrap; overflow-x: visible; }
-      .studio-tab { flex: 1 1 30%; min-width: 100px; }
+      .studio-tabs { flex-wrap: wrap; overflow-x: visible; padding: 4px 6px; gap: 4px; }
+      .studio-tab { flex: 1 1 30%; min-width: 88px; padding: 6px 4px; font-size: 10.5px; }
       .tab-pane { overflow: visible; }
     }
     .session-queue-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--border-subtle,rgba(148,163,184,.18));border-radius:9px;background:var(--bg-card,rgba(148,163,184,.05));font-size:11px}
@@ -1007,7 +1017,8 @@
   </div>
 
   <div class="app-shell">
-    <aside class="sidebar">
+    <aside class="sidebar mobile-collapsed" id="studio-sidebar">
+      <button type="button" class="btn btn-soft-cyan mobile-sidebar-toggle" style="width:100%;justify-content:center;border-radius:0;border-left:none;border-right:none;border-top:none;" onclick="const s=document.getElementById('studio-sidebar');const c=s.classList.toggle('mobile-collapsed');this.textContent=c?'☰ Show Subjects & Topics':'✕ Hide Subjects & Topics';" aria-controls="studio-sidebar">☰ Show Subjects &amp; Topics</button>
       <div class="block-tabs">
         <button type="button" id="blk-PRE" class="block-tab" onclick="switchExamBlock('PRE')">1. Pre-Clin<br>(3)</button>
         <button type="button" id="blk-PARA" class="block-tab" onclick="switchExamBlock('PARA')">2. Para-Clin<br>(4)</button>
@@ -5480,13 +5491,18 @@ Return STRICT JSON: {"kind":"cutoff_flip"|"drug_swap"|"laterality_flip"|"trap_bl
       removedList.forEach(item => {
         if (!item?.key) return;
         const vaultMeta = imageVaultIndex.find(v => v.imageId === item.key) || null;
+        const referencedElsewhere = puzzles.some(otherP => (otherP.pieces || []).some(otherPc =>
+          !(otherP.id === p.id && otherPc.id === pc.id) &&
+          Array.isArray(otherPc.visualImages) && otherPc.visualImages.some(v => v?.key === item.key)
+        ));
+        const isShared = !!vaultMeta || referencedElsewhere;
         pushToRecycleBin({
           kind: 'image',
           label: item.caption || vaultMeta?.name || 'IBQ Image',
           subject: p.subject,
-          originMeta: { puzzleId: p.id, pieceId: pc.id, wasInVault: !!vaultMeta },
+          originMeta: { puzzleId: p.id, pieceId: pc.id, wasInVault: !!vaultMeta, sharedKeepBlob: isShared },
           payload: { key: item.key, caption: item.caption || '', vaultMeta },
-          blobKeys: [item.key, `${item.key}__ink`]
+          blobKeys: isShared ? [] : [item.key, `${item.key}__ink`]
         });
       });
       persistPuzzles();
@@ -6678,11 +6694,75 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
             <div style="display:flex;gap:5px;">
               ${primaryRef ? `<button type="button" class="btn btn-emerald" style="flex:1;min-height:24px;font-size:10px;" onclick="jumpFromVaultToPuzzle('${escapeJsAttr(primaryRef.puzzleId)}')">🧩 Go to Puzzle</button>` : `<button type="button" class="btn" style="flex:1;min-height:24px;font-size:10px;" disabled>Unlinked</button>`}
               <button type="button" class="btn btn-soft-cyan" style="flex:1;min-height:24px;font-size:10px;" onclick="openIbqSketchModal('${escapeJsAttr(meta.imageId)}','${escapeJsAttr(meta.name)}')">✏️ Pen</button>
+              <button type="button" class="btn" style="min-height:24px;font-size:10px;padding:0 7px;" onclick="promptReplaceVaultImage('${escapeJsAttr(meta.imageId)}')" title="Replace image file (keeps all puzzle links)">🔄 Replace</button>
               <button type="button" class="btn btn-soft-rose" style="min-height:24px;font-size:10px;padding:0 7px;" onclick="deleteVaultImage('${escapeJsAttr(meta.imageId)}')" title="Move to 7-Day Bin">🗑️</button>
             </div>
           </div>`);
       }
       grid.innerHTML = cards.join('');
+    }
+
+    let _vaultReplaceTargetId = null;
+    function promptReplaceVaultImage(imageId) {
+      if (!imageId || !imageVaultIndex.some(x => x.imageId === imageId)) {
+        showToast('Vault image not found.');
+        return;
+      }
+      _vaultReplaceTargetId = imageId;
+      let inp = document.getElementById('vault-replace-file-input');
+      if (!inp) {
+        inp = document.createElement('input');
+        inp.id = 'vault-replace-file-input';
+        inp.type = 'file';
+        inp.accept = 'image/png,image/jpeg,image/webp';
+        inp.style.display = 'none';
+        inp.addEventListener('change', handleVaultReplaceFile);
+        document.body.appendChild(inp);
+      }
+      inp.value = '';
+      inp.click();
+    }
+    async function handleVaultReplaceFile(ev) {
+      const file = ev?.target?.files?.[0];
+      const targetId = _vaultReplaceTargetId;
+      _vaultReplaceTargetId = null;
+      if (ev?.target) ev.target.value = '';
+      if (!file || !targetId) return;
+      await replaceVaultImageBlob(targetId, file);
+    }
+    async function replaceVaultImageBlob(imageId, file) {
+      const meta = imageVaultIndex.find(x => x.imageId === imageId);
+      if (!meta) return { status: 'BLOCKED', reason: 'IMAGE_NOT_FOUND' };
+      const allowed = new Set(['image/png', 'image/jpeg', 'image/webp']);
+      const isBlob = typeof Blob !== 'undefined' && file instanceof Blob;
+      if (!isBlob || file.size <= 0) {
+        showToast('Replacement rejected: file is empty or invalid.');
+        return { status: 'REJECTED', reason: 'IMAGE_BLOB_INVALID' };
+      }
+      const mime = String(file.type || '').toLowerCase();
+      if (!allowed.has(mime)) {
+        showToast(`Replacement rejected: unsupported MIME (${mime || 'unknown'}). Allowed: PNG, JPEG, WebP.`);
+        return { status: 'REJECTED', reason: 'IMAGE_MIME_NOT_ALLOWED' };
+      }
+      const nowIso = new Date().toISOString();
+      const updatedMeta = { ...meta, mimeType: mime, size: file.size, byteSize: file.size, updatedAt: nowIso };
+      try {
+        const ok = await saveImageBlob(imageId, file, updatedMeta);
+        if (!ok) {
+          showToast('Replacement failed: image storage rejected the file.');
+          return { status: 'FAILED', reason: 'IMAGE_BLOB_SAVE_REJECTED' };
+        }
+        Object.assign(meta, updatedMeta);
+        saveImageVaultIndex();
+        await renderLocalImageVault();
+        const cur = getActivePuzzle();
+        if (cur) { renderPuzzleTab(cur); renderRecallTab(cur); }
+        showToast(`🔄 Replaced image "${meta.name}" (all puzzle links preserved).`);
+        return { status: 'REPLACED', imageId, mimeType: mime, size: file.size, updatedAt: nowIso };
+      } catch (err) {
+        showToast('Replacement failed: ' + String(err?.message || err));
+        return { status: 'FAILED', reason: String(err?.message || err) };
+      }
     }
 
     async function deleteVaultImage(imageId) {
@@ -6895,21 +6975,34 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
     });
     function linkVaultImagesToPiece(puzzle, pc, sourcePdfName = '') {
       if (!puzzle || !pc) return { linked: 0, missing: [], ambiguous: [] };
-      const ids = [...new Set([...(Array.isArray(pc.imgIds) ? pc.imgIds : []), ...(Array.isArray(pc.matchedImageIds) ? pc.matchedImageIds : [])].map(x => String(x || '').trim().toUpperCase()).filter(Boolean))];
+      const ids = [...new Set([...(Array.isArray(pc.imgIds) ? pc.imgIds : []), ...(Array.isArray(pc.matchedImageIds) ? pc.matchedImageIds : [])].map(x => String(x || '').trim()).filter(Boolean))];
       if (!ids.length) return { linked: 0, missing: [], ambiguous: [] };
-      const pdfName = sourcePdfName || puzzle.pdfName || '';
+      const pdfName = String(sourcePdfName || puzzle.pdfName || '').trim();
+      const sourceId = String(puzzle.sourceId || '').trim();
       if (!Array.isArray(pc.visualImages)) pc.visualImages = [];
-      const linkedKeys = new Set(pc.visualImages.map(v => v.key));
+      const linkedKeys = new Set(pc.visualImages.map(v => String(v.key || '').toLowerCase()));
       const report = { linked: 0, missing: [], ambiguous: [] };
-      ids.forEach(id => {
-        let candidates = imageVaultIndex.filter(im => String(im.sourceTagId || '').toUpperCase() === id && (!pdfName || im.pdfName === pdfName));
-        if (!candidates.length) candidates = imageVaultIndex.filter(im => im.imageId === id && (!pdfName || im.pdfName === pdfName));
-        if (candidates.length > 1) { report.ambiguous.push(id); return; }
-        if (!candidates.length) { report.missing.push(id); return; }
+      ids.forEach(rawId => {
+        const idUpper = rawId.toUpperCase();
+        const idLower = rawId.toLowerCase();
+        const matchesSource = im => {
+          if (sourceId && im.sourceId) return String(im.sourceId) === sourceId;
+          if (pdfName) return String(im.pdfName || '') === pdfName;
+          return true;
+        };
+        let candidates = imageVaultIndex.filter(im => String(im.imageId || '').toLowerCase() === idLower && matchesSource(im));
+        if (!candidates.length) candidates = imageVaultIndex.filter(im => String(im.imageId || '').toLowerCase() === idLower);
+        if (!candidates.length) candidates = imageVaultIndex.filter(im => String(im.sourceTagId || '').toUpperCase() === idUpper && matchesSource(im));
+        if (!candidates.length && (sourceId || pdfName)) {
+          // If no exact source-scoped match exists, leave missing rather than cross-linking wrong PDF's P02_I01
+          report.missing.push(idUpper); return;
+        }
+        if (candidates.length > 1) { report.ambiguous.push(idUpper); return; }
+        if (!candidates.length) { report.missing.push(idUpper); return; }
         const meta = candidates[0];
-        if (!linkedKeys.has(meta.imageId)) {
-          pc.visualImages.push({ key: meta.imageId, caption: meta.name || meta.sourceTagId || id, sourceTagId: id });
-          linkedKeys.add(meta.imageId); report.linked++;
+        if (!linkedKeys.has(String(meta.imageId).toLowerCase())) {
+          pc.visualImages.push({ key: meta.imageId, caption: meta.name || meta.sourceTagId || idUpper, sourceTagId: meta.sourceTagId || idUpper });
+          linkedKeys.add(String(meta.imageId).toLowerCase()); report.linked++;
         }
         pc.hasVisualImage = true; pc.isVisual = true;
       });
@@ -7377,16 +7470,13 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
       _origInitStudioApp_v5();
       openAppDB().then(async () => {
         await purgeExpiredBinItems();
-        if (!Object.keys(imagesById).length) {
-          const fb = await loadBlob('tagged_images_fallback_v1');
-          if (fb) {
-            try {
-              const parsedFb = JSON.parse(await fb.text());
-              if (parsedFb && typeof parsedFb === 'object') {
-                imagesById = { ...parsedFb, ...imagesById };
-              }
-            } catch {}
-          }
+        if (!Object.keys(imagesById).length && window.INICET_STORAGE?.loadSetting) {
+          try {
+            const parsedFb = await window.INICET_STORAGE.loadSetting('tagged_images_fallback_v1', null);
+            if (parsedFb && typeof parsedFb === 'object') {
+              imagesById = { ...parsedFb, ...imagesById };
+            }
+          } catch {}
         }
         renderTaggedImagesGrid();
       });
@@ -7408,10 +7498,10 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
         return {ok:true,store:'repository'};
       } catch (e) {
         try {
-          await openAppDB();
-          const ok = await saveBlob('tagged_images_fallback_v1', new Blob([JSON.stringify(imagesById)], { type: 'application/json' }));
-          if (!ok) throw new Error('INDEXEDDB_FALLBACK_WRITE_FAILED');
-          return {ok:true,store:'indexeddb-fallback',warning:String(e?.message||e)};
+          if (!window.INICET_STORAGE?.saveSetting) throw new Error('COURSE_STORAGE_SETTINGS_UNAVAILABLE');
+          const ok = await window.INICET_STORAGE.saveSetting('tagged_images_fallback_v1', imagesById);
+          if (!ok) throw new Error('COURSE_DB_FALLBACK_WRITE_FAILED');
+          return {ok:true,store:'course-db-settings',warning:String(e?.message||e)};
         } catch (fallbackError) {
           window.INICET_IMAGE_PERSISTENCE_LAST_ERROR = String(fallbackError?.message||fallbackError);
           return {ok:false,error:window.INICET_IMAGE_PERSISTENCE_LAST_ERROR};
@@ -7576,7 +7666,8 @@ Provide a page-coverage summary, counts of knowledge units by cognitiveLevel and
           linkedRefs += 1;
           if (!existingById.has(id)) {
             newlyLinked += 1;
-            const entry = { id, page: srcImg.page || 1, label: srcImg.label || '', dataUrl: srcImg.dataUrl || '' };
+            const entry = { id, page: srcImg.page || 1, label: srcImg.label || '' };
+            if (typeof srcImg.dataUrl === 'string' && srcImg.dataUrl.trim()) entry.dataUrl = srcImg.dataUrl;
             card.images.push(entry);
             existingById.set(id, entry);
           } else {
@@ -10367,9 +10458,25 @@ function classifyVaultImage(imageId, classification){
  if(!meta)return {status:'BLOCKED',reason:'IMAGE_NOT_FOUND'};
  const allowed=['subject','topic','subtopic','imageType','keywords'];
  for(const k of Object.keys(classification||{}))if(!allowed.includes(k))return {status:'BLOCKED',reason:'UNSUPPORTED_CLASSIFICATION_FIELD:'+k};
+ const cleanVal=v=>typeof v==='string'?v.trim():'';
+ const nextSubj=classification.subject!==undefined?cleanVal(classification.subject):cleanVal(meta.subject);
+ const nextTopic=classification.topic!==undefined?cleanVal(classification.topic):cleanVal(meta.topic);
+ if(!nextSubj||nextSubj.toLowerCase()==='unclassified'||!nextTopic||nextTopic.toLowerCase()==='unclassified'){
+  return {status:'BLOCKED',reason:'SUBJECT_AND_TOPIC_REQUIRED',imageId};
+ }
  const before=JSON.parse(JSON.stringify(meta));
- for(const k of ['subject','topic','subtopic','imageType'])if(classification[k]!==undefined)meta[k]=String(classification[k]||'Unclassified').trim()||'Unclassified';
- if(classification.keywords!==undefined)meta.keywords=[...new Set((Array.isArray(classification.keywords)?classification.keywords:String(classification.keywords).split(',')).map(x=>String(x).trim()).filter(Boolean))];
+ if(classification.subject!==undefined)meta.subject=nextSubj;
+ if(classification.topic!==undefined)meta.topic=nextTopic;
+ for(const k of ['subtopic','imageType']){
+  if(classification[k]!==undefined){
+   const v=cleanVal(classification[k]);
+   if(v)meta[k]=v;
+  }
+ }
+ if(classification.keywords!==undefined){
+  const rawKw=Array.isArray(classification.keywords)?classification.keywords:(typeof classification.keywords==='string'?classification.keywords.split(','):[]);
+  meta.keywords=[...new Set(rawKw.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean))];
+ }
  meta.classificationSource='manual_verified';meta.classificationStatus='VERIFIED';meta.classificationUpdatedAt=new Date().toISOString();meta.updatedAt=meta.classificationUpdatedAt;
  const ok=saveImageVaultIndex();
  if(!ok){Object.keys(meta).forEach(k=>delete meta[k]);Object.assign(meta,before);return {status:'FAILED',reason:'IMAGE_INDEX_PERSISTENCE_FAILED',rolledBack:true};}
@@ -12093,11 +12200,26 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       card.type = 'button';
       const isAttached = attachedKeys.has(String(v.imageId));
       card.className = 'img-picker-card' + (isAttached ? ' attached' : '');
+      const thumbWrap = root.document.createElement('div');
+      thumbWrap.style.cssText = 'position:relative;width:100%;display:flex;align-items:center;justify-content:center;';
       const img = root.document.createElement('img');
       img.alt = v.name || v.sourceTagId || 'Vault image';
+      img.style.cssText = 'width:100%;display:block;';
+      thumbWrap.appendChild(img);
       try {
         const blob = typeof loadImageBlob === 'function' ? await loadImageBlob(v.imageId) : null;
         if (blob) { const u = URL.createObjectURL(blob); pickerUrls.push(u); img.src = u; }
+        const inkBlob = typeof loadImageBlob === 'function' ? await loadImageBlob(`${v.imageId}__ink`) : null;
+        if (inkBlob) {
+          const iu = URL.createObjectURL(inkBlob);
+          pickerUrls.push(iu);
+          const inkImg = root.document.createElement('img');
+          inkImg.src = iu;
+          inkImg.alt = '';
+          inkImg.className = 'picker-ink-overlay';
+          inkImg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;';
+          thumbWrap.appendChild(inkImg);
+        }
       } catch {}
       const label = root.document.createElement('div');
       label.style.cssText = 'font-size:10.5px;font-weight:700;color:#e2e8f0;line-height:1.25;word-break:break-word;';
@@ -12105,7 +12227,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const meta = root.document.createElement('div');
       meta.style.cssText = 'font-size:9.5px;color:#94a3b8;';
       meta.textContent = `${v.subject || 'Unclassified'}${v.pageNum ? ' · p' + v.pageNum : ''}`;
-      card.append(img, label, meta);
+      card.append(thumbWrap, label, meta);
       if (isAttached) {
         const badge = root.document.createElement('span');
         badge.className = 'img-picker-badge';
@@ -12118,6 +12240,11 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         if (existingIdx >= 0) {
           pc.visualImages.splice(existingIdx, 1);
           if (!pc.visualImages.length) pc.hasVisualImage = false;
+          if (v.sourceTagId && Array.isArray(pc.imgIds)) {
+            const tagUp = String(v.sourceTagId).trim().toUpperCase();
+            const stillUsed = pc.visualImages.some(im => String(im.sourceTagId || '').trim().toUpperCase() === tagUp);
+            if (!stillUsed) pc.imgIds = pc.imgIds.filter(t => String(t || '').trim().toUpperCase() !== tagUp);
+          }
           (typeof showToast === 'function' ? showToast : root.showToast)?.('Image detached from piece.');
         } else {
           pc.visualImages.push({
@@ -13562,14 +13689,36 @@ function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i)
 function knowledgeRows(){
  try{return arr(v11KB.knowledgeUnits).map(k=>{const source=arr(v11KB.sources).find(x=>x.id===k.sourceId||arr(x.knowledgeUnitIds).includes(k.id));return {sourceId:str(k.sourceId||k.source?.sourceId||source?.sourceId||source?.id),knowledgeUnitId:str(k.id||k.knowledgeUnitId)};});}catch(_){return [];}
 }
-function vaultRowForImage(id){
+function vaultRowForImage(id, opts = null){
  const rows=arr(root.INICET_V1920?.listVaultForAllocation?.());
- return rows.find(x=>String(x.imageId||'').toUpperCase()===String(id||'').toUpperCase()||String(x.sourceTagId||'').toUpperCase()===String(id||'').toUpperCase())||null;
+ const target=String(id||'').trim().toUpperCase();
+ if(!target)return null;
+ const matches=rows.filter(x=>String(x.imageId||'').toUpperCase()===target||String(x.sourceTagId||'').toUpperCase()===target);
+ if(!matches.length)return null;
+ const sourceId=str(opts?.sourceId);
+ const pdfName=str(opts?.pdfName);
+ if(sourceId){
+  const bySrc=matches.filter(x=>str(x.sourceId)===sourceId);
+  if(bySrc.length)return bySrc[0];
+ }
+ if(pdfName){
+  const byPdf=matches.filter(x=>str(x.pdfName)===pdfName);
+  if(byPdf.length)return byPdf[0];
+ }
+ if((sourceId||pdfName)&&matches.length>1)return null;
+ return matches[0]||null;
 }
-function canonicalImageId(id){return str(vaultRowForImage(id)?.imageId);}
-function pageForImage(id){
- const row=vaultRowForImage(id);
+function canonicalImageId(id, opts = null){return str(vaultRowForImage(id, opts)?.imageId);}
+function pageForImage(id, opts = null){
+ const row=vaultRowForImage(id, opts);
  const n=Number(row?.pageNum||row?.pageNumber);return str(row?.pageId)||(Number.isSafeInteger(n)&&n>0?'page_'+n:'');
+}
+function puzzleSourceOpts(puzzleId){
+ try{
+  const list=typeof puzzles!=='undefined'&&Array.isArray(puzzles)?puzzles:[];
+  const p=list.find(x=>String(x.id)===String(puzzleId));
+  return p?{pdfName:str(p.pdfName),sourceId:str(p.sourceId)}:null;
+ }catch(_){return null;}
 }
 function backupPayload(){
  return {schemaVersion:1,domains:{studio:{version:10,exportedAt:new Date().toISOString(),personaMeta,goalCfg,modeTimeLog,conductorLog,gtLedger,imageVaultIndex,recycleBin,puzzles}}};
@@ -13579,8 +13728,9 @@ bind('v11BuildPuzzleCandidates','ADP-005',o=>async function(...args){
  return gated(rows.map(x=>['ADP-005',x]),()=>o.apply(this,args));
 });
 bind('linkToPuzzle','ADP-006',o=>async function(puzzleId,links,...args){
+ const opts=puzzleSourceOpts(puzzleId);
  const entries=[];for(const item of arr(links))for(const suppliedId of arr(item?.imageIds).map(x=>str(x).toUpperCase()).filter(Boolean)){
-  const imageId=canonicalImageId(suppliedId),pageId=pageForImage(suppliedId);
+  const imageId=canonicalImageId(suppliedId,opts),pageId=pageForImage(suppliedId,opts);
   if(!imageId||!pageId)return {status:'BLOCKED_ADAPTER_APPROVAL',reason:'IMAGE_ID_OR_PAGE_ID_UNAVAILABLE',suppliedId};
   entries.push(['ADP-006',{imageId,pageId,puzzleId:String(puzzleId),pieceId:str(item.pieceId)}]);
  }
@@ -13590,9 +13740,10 @@ bind('linkToPuzzle','ADP-006',o=>async function(puzzleId,links,...args){
 // V19.2 freezes its API object before this gate script runs. These explicit
 // functions gate the captured API methods used by the UI.
 root.INICET_ADP006_LINK=async function(original,puzzleId,links){
+ const opts=puzzleSourceOpts(puzzleId);
  const entries=[];
  for(const item of arr(links))for(const suppliedId of arr(item?.imageIds).map(x=>str(x).toUpperCase()).filter(Boolean)){
-  const imageId=canonicalImageId(suppliedId),pageId=pageForImage(suppliedId);
+  const imageId=canonicalImageId(suppliedId,opts),pageId=pageForImage(suppliedId,opts);
   if(!imageId||!pageId)return {status:'BLOCKED_ADAPTER_APPROVAL',reason:'IMAGE_ID_OR_PAGE_ID_UNAVAILABLE',suppliedId};
   entries.push(['ADP-006',{imageId,pageId,puzzleId:String(puzzleId),pieceId:str(item.pieceId)}]);
  }
@@ -13600,9 +13751,10 @@ root.INICET_ADP006_LINK=async function(original,puzzleId,links){
  return gated(entries,()=>original(puzzleId,links));
 };
 root.INICET_ADP006_ALLOCATE=async function(original,puzzleId,assignments){
+ const opts=puzzleSourceOpts(puzzleId);
  const entries=[];
  for(const item of arr(assignments))for(const suppliedId of arr(item?.imageIds).map(x=>str(x).trim()).filter(Boolean)){
-  const imageId=canonicalImageId(suppliedId),pageId=pageForImage(suppliedId);
+  const imageId=canonicalImageId(suppliedId,opts),pageId=pageForImage(suppliedId,opts);
   if(!imageId||!pageId)return {status:'BLOCKED_ADAPTER_APPROVAL',reason:'IMAGE_ID_OR_PAGE_ID_UNAVAILABLE',suppliedId};
   entries.push(['ADP-006',{imageId,pageId,puzzleId:String(puzzleId),pieceId:str(item.pieceId)}]);
  }
