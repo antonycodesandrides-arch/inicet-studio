@@ -1,8 +1,11 @@
-const CACHE_NAME = 'inicet-studio-v3';
+const CACHE_NAME = 'inicet-studio-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './src/storage.js',
+  './src/reader.js',
+  './src/fsrs-planner.js',
   './vendor/pdfjs/pdf.min.js',
   './vendor/pdfjs/pdf.worker.min.js'
 ];
@@ -28,7 +31,6 @@ self.addEventListener('fetch', (event) => {
 
   const isHtml = event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/');
   if (isHtml) {
-    // Network-first for HTML so GitHub Pages updates appear immediately, with offline cache fallback
     event.respondWith(
       fetch(event.request)
         .then((res) => {
@@ -43,7 +45,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first with background refresh for vendored static assets
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)

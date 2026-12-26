@@ -922,6 +922,41 @@
     .grade-chip.active-missed { background: rgba(190, 18, 60, 0.35); border-color: #fb7185; color: #ffe4e6; }
     .grade-chip.active-partial { background: rgba(217, 119, 6, 0.32); border-color: #fbbf24; color: #fef3c7; }
     .grade-chip.active-matched { background: rgba(5, 150, 105, 0.32); border-color: #34d399; color: #d1fae5; }
+  
+    /* === ZERO-OVERLAP PROMPT CLEANUP + STUDY READER & PRINT CSS === */
+    #v12-prompt1,
+    #v11-prompt2,
+    button[onclick*="v12CopyPrompt('v12-prompt1','Prompt 1')"],
+    button[onclick*="v12CopyPrompt('v11-prompt2','Prompt 2')"],
+    #pdf-act-copy-extraction-prompt,
+    button[onclick="copyClassificationPrompt()"],
+    button[onclick="copyIniCetMasterPrompt()"],
+    #v180-master-socket {
+      display: none !important;
+    }
+    .reader-section-label {
+      font-size: 10.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #6ee7b7;
+      margin-top: 8px;
+      margin-bottom: 4px;
+    }
+    .reader-fact-row {
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(9, 14, 26, 0.78);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 5px;
+    }
+    /* Clean printable Study Sheet mode (replaces reopening original PDF) */
+    @media print {
+      html, body { background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
+      .top-header, .sidebar, .subtopic-banner, .studio-tabs, .pipeline-flow-bar, .conductor-strip, #lib-filter-chips, #lib-search-input, #lib-subject-select, button { display: none !important; }
+      .app-shell, .main-studio, #pane-library { display: block !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
+      .reader-group-card, .reader-fact-row { background: #fff !important; color: #000 !important; border: 1px solid #ccc !important; break-inside: avoid; }
+    }
   </style>
   <link rel="manifest" href="./manifest.json" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1039,13 +1074,14 @@
       </div>
 
       <nav class="studio-tabs" aria-label="Study pipeline tabs">
-        <button type="button" id="stab-knowledge" class="studio-tab active" title="Import JSON, Structured Text & PDF Images" onclick="switchStudioTab('knowledge')">📥 1. Knowledge Source</button>
+        <button type="button" id="stab-knowledge" class="studio-tab active" title="Knowledge Source: Prompts, JSON/Text Import & PDF Images" onclick="switchStudioTab('knowledge')">📥 1. Knowledge</button>
+        <button type="button" id="stab-library" class="studio-tab" title="Source Library (PDF Retired Ledger) & Structured Study Reader" onclick="switchStudioTab('library')">📖 2. Library</button>
         <button type="button" id="stab-pdf" class="studio-tab" style="display:none" onclick="switchStudioTab('pdf')">📄 PDF</button>
         <button type="button" id="stab-transcript" class="studio-tab" style="display:none" onclick="switchStudioTab('transcript')">🎙️ Record</button>
-        <button type="button" id="stab-puzzle" class="studio-tab" title="Puzzle Builder, Voice Patch & Promote to Primary" onclick="switchStudioTab('puzzle')">🧩 2. Puzzle</button>
-        <button type="button" id="stab-recall" class="studio-tab" title="Hidden-Puzzle Recall, Compare & FSRS Grade" onclick="switchStudioTab('recall')">🙈 3. Recall</button>
-        <button type="button" id="stab-vault" class="studio-tab" title="Subject-Scoped Image Vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 4. Vault</button>
-        <button type="button" id="stab-revision" class="studio-tab" title="FSRS-6 Due Queue, LMR & GT Ledger" onclick="switchStudioTab('revision')">📚 5. FSRS</button>
+        <button type="button" id="stab-puzzle" class="studio-tab" title="Puzzle Builder, Voice Patch & Promote to Primary" onclick="switchStudioTab('puzzle')">🧩 3. Puzzle</button>
+        <button type="button" id="stab-recall" class="studio-tab" title="Hidden-Puzzle Recall, Compare & FSRS Grade" onclick="switchStudioTab('recall')">🙈 4. Recall</button>
+        <button type="button" id="stab-vault" class="studio-tab" title="Subject-Scoped Image Vault" onclick="INICET_PDF_UI.run(this, 'open-vault', () => switchStudioTab('vault'))">🖼️ 5. Vault</button>
+        <button type="button" id="stab-revision" class="studio-tab" title="May 2027 Dashboard, Weak-Piece Sprint & FSRS-6 Queue" onclick="switchStudioTab('revision')">📚 6. FSRS</button>
       </nav>
       <div id="import-subtab-bar" class="import-subtab-bar" style="display:none!important;" role="tablist" aria-label="Import mode">
         <button type="button" id="imp-sub-json" class="imp-sub-btn active" onclick="INICET_FLOW.openImportMode('knowledge')">🧠 Text &amp; JSON Import (Prompt 1/2)</button>
@@ -1455,6 +1491,48 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
 </script>
 
 <!-- TAB 1: SOURCE PDF + LOCAL IMAGE EXTRACTION -->
+      
+      <!-- TAB 2: SOURCE LIBRARY ("PDF RETIRED") & STRUCTURED STUDY READER -->
+      <section id="pane-library" class="tab-pane">
+        <div class="card" style="border-color:var(--c-emerald-border);">
+          <div class="card-head">
+            <div>
+              <div class="card-title">📖 Source Library — Never Re-Read a PDF</div>
+              <div class="card-sub">Every PDF imported with 100% page coverage &amp; zero open conflicts earns a <b>RETIRED ✓</b> badge.</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div id="lib-storage-badge" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+              <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_READER.printStudySheet()">🖨️ Print Study Sheet</button>
+            </div>
+          </div>
+          <div id="lib-source-ledger" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+
+        <div class="card" style="border-color:var(--c-cyan-border);">
+          <div class="card-head">
+            <div class="card-title">🔎 Global Fact Search &amp; Categorized Study Reader</div>
+            <span id="lib-result-count" class="pill-mini pill-patch">0 facts</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="search" id="lib-search-input" class="form-control" style="flex:1;min-width:200px;margin-top:0;" placeholder="Search every fact, trap, cue, or topic across all 19 subjects…" oninput="INICET_READER.setQuery(this.value)" />
+            <select id="lib-subject-select" class="form-control" style="width:auto;min-width:170px;margin-top:0;" onchange="INICET_READER.setSubject(this.value)">
+              <option value="all">All 19 Subjects</option>
+            </select>
+          </div>
+          <div id="lib-filter-chips" class="chip-grid" style="margin-top:6px;">
+            <button type="button" class="chip-btn selected" data-filter="all" onclick="INICET_READER.setFilter('all')">All</button>
+            <button type="button" class="chip-btn" data-filter="critical" onclick="INICET_READER.setFilter('critical')">⚡ Critical</button>
+            <button type="button" class="chip-btn" data-filter="trap" onclick="INICET_READER.setFilter('trap')">🎯 50/50 Trap</button>
+            <button type="button" class="chip-btn" data-filter="image" onclick="INICET_READER.setFilter('image')">🖼️ Image-Linked</button>
+            <button type="button" class="chip-btn" data-filter="missed" onclick="INICET_READER.setFilter('missed')">❌ Missed / Partial</button>
+            <button type="button" class="chip-btn" data-filter="starred" onclick="INICET_READER.setFilter('starred')">★ High-Yield</button>
+            <button type="button" class="chip-btn" data-filter="unreviewed" onclick="INICET_READER.setFilter('unreviewed')">🆕 Unreviewed</button>
+          </div>
+        </div>
+
+        <div id="lib-reader-content" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </section>
+
       <section id="pane-pdf" class="tab-pane" style="display:none!important;"></section>
 
       <!-- TAB 2: RECORD & TRANSCRIPT -->
@@ -1715,6 +1793,26 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
 
       <!-- TAB 5: COLLAPSIBLE REVISION, GOALS & LMR STUDIO -->
       <section id="pane-revision" class="tab-pane">
+        <div class="card" id="may2027-dashboard-card" style="border-color:var(--c-amber-border);">
+          <div class="card-head">
+            <div>
+              <div class="card-title">🎯 INI-CET May 2027 Readiness Dashboard</div>
+              <div class="card-sub">Live countdown, 7-day FSRS-6 workload forecast, subject coverage &amp; optional Exam Retention Ramp.</div>
+            </div>
+            <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_FSRS_PLANNER.renderDashboard()">↻ Refresh</button>
+          </div>
+          <div id="may2027-readiness-dashboard"></div>
+        </div>
+        <div class="card" id="weak-sprint-card" style="border-color:var(--c-indigo-border);">
+          <div class="card-head">
+            <div>
+              <div class="card-title">⚡ Weak-Piece Flashcard Sprint (Per-Piece FSRS-6)</div>
+              <div class="card-sub">Rapid targeted drill on only your overdue, <b>Missed</b>, <b>Partial</b>, and <b>50/50 Trap</b> pieces across all 19 subjects.</div>
+            </div>
+            <button type="button" class="btn btn-indigo" style="min-height:30px;font-size:11.5px;" onclick="INICET_FSRS_PLANNER.startWeakSprint()">▶ Start Weak-Piece Sprint</button>
+          </div>
+          <div id="weak-sprint-stage"></div>
+        </div>
         <div class="card" id="fsrs-due-queue-card" style="border-color:var(--c-cyan-border);">
           <div class="card-head">
             <div>
@@ -2923,7 +3021,7 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
    function switchExamBlock(blk) { activeBlock = blk; ['PRE','PARA','MED','SURG'].forEach(k => document.getElementById(`blk-${k}`).classList.toggle('active', k === blk)); renderTaxonomyTree(); updateHeaderPills(); if (activeStudioTab==='revision') renderRevisionTab(); }
     function switchStudioTab(tab) {
       activeStudioTab = tab;
-      ['knowledge','pdf','transcript','puzzle','recall','revision','vault'].forEach(t => {
+      ['knowledge','library','pdf','transcript','puzzle','recall','revision','vault'].forEach(t => {
         document.getElementById(`stab-${t}`)?.classList.toggle('active', t === tab);
         document.getElementById(`pane-${t}`)?.classList.toggle('active', t === tab);
       });
@@ -4475,7 +4573,11 @@ Return STRICT JSON: {"medicallyAccurate":true,"overallFeedback":"...","factualEr
         if (fsrsEngine && typeof fsrsEngine.applyReview==='function') {
           const rating = (score < 50 || (critical > 0 && score < 60)) ? 1 : score < 70 ? 2 : score < 90 ? 3 : 4;
           const ratingName = ['','Again','Hard','Good','Easy'][rating];
-          const next = fsrsEngine.applyReview(p, rating, new Date());
+          const desiredRet = window.INICET_FSRS_PLANNER?.getEffectiveRetention?.(window.INICET_FSRS_PLANNER.getDaysToExam()) ?? 0.90;
+          const next = fsrsEngine.applyReview(p, rating, new Date(), desiredRet);
+          if (window.INICET_FSRS_PLANNER?.recordPieceGrades) {
+            window.INICET_FSRS_PLANNER.recordPieceGrades(p, results);
+          }
           fsrsMsg = ` · FSRS-6: ${ratingName} → next in ${next.intervalDays}d`;
           const resEl=document.getElementById('self-compare-result');
           if (resEl) resEl.innerHTML = `<span style="color:#6ee7b7;font-weight:800;">✓ Saved ${score}%${critical?` (${critical} critical miss)`:''} → FSRS-6 graded <b>${ratingName} (${rating})</b> · Next review in <b>${next.intervalDays} day(s)</b> (${new Date(next.due).toLocaleDateString()})</span>`;
@@ -8582,7 +8684,7 @@ OUTPUTS
           :'Critical: migration rollback could not be verified. Storage is locked; original raw data remains preserved in quarantine when available.');
       }
     }
-    function v11SaveStore(){
+    function v11SaveStore(){ try { window.INICET_STORAGE?.saveKB?.(v11KB).catch(()=>{}); } catch {}
       const gate=window.__INICET_ADAPTER_WRITE_GATE;
       if(window.__INICET_ADAPTER_WRITE_GATE_ACTIVE && (!gate?.approved || !gate.adapterIds?.includes('ADP-005')))
         throw new Error('ADAPTER_APPROVAL_REQUIRED_BEFORE_KNOWLEDGE_STORE_WRITE');
@@ -11398,18 +11500,20 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 (function(root){
   'use strict';
   const STEPS = [
-    { key: 'knowledge',  label: 'Knowledge Source', hint: 'Unified prompts, JSON/Text import & PDF images' },
-    { key: 'puzzle',     label: 'Puzzle',          hint: 'Voice-patch pieces, attach images & promote to Primary' },
-    { key: 'recall',     label: 'Recall',          hint: 'Compare vs Primary, blind recall & FSRS grade' },
-    { key: 'vault',      label: 'Vault',           hint: 'Subject-scoped Image Vault' },
-    { key: 'revision',   label: 'FSRS',            hint: 'Due queue, LMR & GT ledger' }
+    { key: 'knowledge',  label: 'Knowledge Source', hint: 'Single prompt bar, JSON/Text import & PDF images' },
+    { key: 'library',    label: 'Library',          hint: 'Retired PDFs, global search & Study Reader' },
+    { key: 'puzzle',     label: 'Puzzle',           hint: 'Voice-patch pieces, attach images & promote to Primary' },
+    { key: 'recall',     label: 'Recall',           hint: 'Blind recall, Missed/Partial/Correct & FSRS grade' },
+    { key: 'vault',      label: 'Vault',            hint: 'Subject-scoped Image Vault' },
+    { key: 'revision',   label: 'FSRS',             hint: 'May 2027 dashboard, Weak Sprint & Due Queue' }
   ];
   const JUMP_ITEMS = [
-    { title: '📥 1. Knowledge Source',       sub: 'Step 1 · Key 1',          run: () => openImportMode('knowledge') },
-    { title: '🧩 2. Puzzle & Patch',             sub: 'Step 2 · Key 2',          run: () => goToStep(1) },
-    { title: '🙈 3. Recall & Self-Check',        sub: 'Step 3 · Key 3',          run: () => goToStep(2) },
-    { title: '🖼️ 4. Image Vault',                sub: 'Step 4 · Key 4',          run: () => goToStep(3) },
-    { title: '📚 5. Revision & FSRS',            sub: 'Step 5 · Key 5',          run: () => goToStep(4) },
+    { title: '📥 1. Knowledge Source',       sub: 'Step 1 · Key 1',          run: () => goToStep(0) },
+    { title: '📖 2. Library & Reader',           sub: 'Step 2 · Key 2',          run: () => goToStep(1) },
+    { title: '🧩 3. Puzzle & Patch',             sub: 'Step 3 · Key 3',          run: () => goToStep(2) },
+    { title: '🙈 4. Recall & Self-Check',        sub: 'Step 4 · Key 4',          run: () => goToStep(3) },
+    { title: '🖼️ 5. Image Vault',                sub: 'Step 5 · Key 5',          run: () => goToStep(4) },
+    { title: '📚 6. Revision & FSRS',            sub: 'Step 6 · Key 6',          run: () => goToStep(5) },
     { title: '⏱ Toggle Focus Bar',               sub: 'Show/hide session strip', run: () => toggleFocusBar() },
     { title: '🤖 AI Help Prompt (HITL)',         sub: 'Exact problem → Gemini',  run: () => openHitlPrompt() },
     { title: '💾 Backup All (Unified)',          sub: 'JSON + Images + Audio',   run: () => exportUnifiedBackup() },
@@ -11779,7 +11883,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       btn.textContent = 'Review →';
       btn.addEventListener('click', () => {
         if (typeof selectPuzzle === 'function') selectPuzzle(r.p.id); else if (typeof root.selectPuzzle === 'function') root.selectPuzzle(r.p.id);
-        goToStep(2); // Step 3: Recall
+        goToStep(3); // Step 4: Recall
       });
       right.append(badge, btn);
       row.append(left, right);
@@ -11879,8 +11983,9 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         const idx = tab === 'pdf' ? 0 : STEPS.findIndex(s => s.key === tab);
         if (idx >= 0) updateFlowBar(idx);
         syncImportSubBar(tab);
+        if (tab === 'library') { root.INICET_READER?.render?.(); root.INICET_STORAGE?.renderQuotaBadge?.('lib-storage-badge'); }
         if (tab === 'recall') { syncRecallGate(); }
-        if (tab === 'revision') renderFsrsQueue();
+        if (tab === 'revision') { renderFsrsQueue(); root.INICET_FSRS_PLANNER?.renderDashboard?.(); }
         return res;
       };
       wrapped._flowHooked = true;
@@ -11920,8 +12025,8 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const tag = (e.target?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (/^[1-5]$/.test(e.key)) {
-        if (Number(e.key) <= 5) goToStep(Number(e.key) - 1);
+      if (/^[1-6]$/.test(e.key)) {
+        if (Number(e.key) <= 6) goToStep(Number(e.key) - 1);
       }
     });
   }
@@ -12126,6 +12231,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       a.download = `INICET_Studio_Full_Backup_${new Date().toISOString().slice(0,10)}.json`;
       root.document.body.appendChild(a); a.click();
       setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+      root.INICET_STORAGE?.markBackupDone?.(); root.INICET_STORAGE?.renderQuotaBadge?.('lib-storage-badge');
       (typeof showToast === 'function' ? showToast : root.showToast)?.(`Unified Backup exported: ${list.length} puzzles, ${imageEntries.length} images, ${audioEntries.length} audio clips!`);
     } catch (e) {
       (typeof showToast === 'function' ? showToast : root.showToast)?.('Backup failed: ' + e.message);
@@ -12355,6 +12461,40 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 
   if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
+})(window);
+</script>
+
+<script src="./src/storage.js"></script>
+<script src="./src/reader.js"></script>
+<script src="./src/fsrs-planner.js"></script>
+<script id="inicet-may2027-boot">
+(function(root){
+  'use strict';
+  root.INICET_READER_GET_KB = () => { try { return typeof v11KB !== 'undefined' ? v11KB : (root.v11KB || null); } catch { return null; } };
+  root.INICET_READER_GET_PUZZLES = () => { try { return typeof puzzles !== 'undefined' && Array.isArray(puzzles) ? puzzles : (Array.isArray(root.puzzles) ? root.puzzles : []); } catch { return []; } };
+  root.INICET_FLOW_PERSIST = () => { try { if (typeof persistPuzzles === 'function') persistPuzzles(); } catch {} };
+
+  function bootMay2027() {
+    // Hide duplicate Prompt 1/2 textarea cards (kept in DOM only as source text for top Copy buttons)
+    ['v12-prompt1', 'v11-prompt2'].forEach(id => {
+      const el = root.document.getElementById(id);
+      const card = el?.closest?.('.card');
+      if (card) card.style.display = 'none';
+    });
+    // Safe one-time migration from localStorage -> INICET_COURSE_DB (IndexedDB)
+    root.INICET_STORAGE?.migrateFromLocalStorage?.(
+      root.INICET_READER_GET_KB(),
+      root.INICET_READER_GET_PUZZLES()
+    ).then(() => {
+      root.INICET_STORAGE?.renderQuotaBadge?.('lib-storage-badge');
+    });
+    root.INICET_READER?.render?.();
+    root.INICET_FSRS_PLANNER?.renderDashboard?.();
+    root.INICET_FSRS_PLANNER?.renderSprintCard?.();
+  }
+
+  if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', bootMay2027, { once: true });
+  else bootMay2027();
 })(window);
 </script>
 
