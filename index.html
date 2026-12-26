@@ -13536,10 +13536,11 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       'STAGE 1 GATE (BEFORE JSON): Output a numbered conflict/errata table (#1, #2, ...) with Page, Exact PDF wording, Reference/difference, and Recommended action. After approval/override, emit ONE UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json) with schemaVersion: 2 and imagePipelineContractVersion: "20.7.0".',
       'V2.1 ZERO-CONFLICT RULES:',
       '- Always emit "conflicts": [] (empty array). Never emit FLAG_MANUAL_CHECK; use "RESOLVED_NOTE_UNCERTAIN" when authoritative source cannot be opened in-session.',
-      '- Include "dedupeAudit": { "conflictsResolvedInAI": <int>, "conflictsEmittedInJson": 0 }.',
+      '- Include "dedupeAudit": { "rawCandidates": <int>, "collapsedSameFact": <int>, "keptNewNuance": <int>, "conflictsResolvedInAI": <int>, "conflictsEmittedInJson": 0, "netNewEmitted": <int>, "droppedWithinPdfDuplicates": <int> }.',
+      '- Always set "sourceOccurrences[].kind": "source".',
       '- For every Stage-1 item resolved by the AI gate, append to "resolutionLog": [{ "item": "#1", "action": "RESOLVED_REPLACE_ERRATA|RESOLVED_KEEP_PDF|KEEP_BOTH_TRAP|RESOLVED_NOTE_UNCERTAIN", "resolvedBy": "ADVANCED_AI_STAGE1_GATE", "note": "..." }]. Always preserve "originalSourceText" untouched if wording is corrected.',
       '- "externalVerification": { "status": "VERIFIED"|"DISAGREES"|"NOT_VERIFIED", "source": "...", "note": "..." } (VERIFIED only if opened in-session; memory = NOT_VERIFIED; NOT_VERIFIED is non-blocking).',
-      '- 3-RULE "mutantSpec" (required on Priority A facts): { "statementRole": "FALSE_MUTANT"|"TRUE_CONTROL" (70/30 split), "faultType": "LEVEL|NUMBER|UNIT|SIDE|DIRECTION|NEGATION|DRUG|EPONYM|NONE", "wrongSpan": "<single subtle swapped token or empty for TRUE_CONTROL>", "faultyText": "<one-line subtle swap keeping original casing, or exact fact for TRUE_CONTROL>", "correctText": "<exact original token>", "mechanism4w": "<4-word mechanism anchor>", "vsDiscriminator": "<look-alike discriminator>" }. HARD BAN: NEVER prepend "It is false that:" and NEVER insert uppercase "NOT".',
+      '- 3-RULE "mutantSpec" (required on Priority A facts): { "statementRole": "FALSE_MUTANT"|"TRUE_CONTROL" (70/30 split), "faultType": "LEVEL|NUMBER|UNIT|SIDE|DIRECTION|NEGATION|DRUG|EPONYM|NONE", "wrongSpan": "<single subtle swapped token or \'none\' for TRUE_CONTROL>", "faultyText": "<one-line subtle swap keeping original casing, or exact fact for TRUE_CONTROL>", "correctText": "<exact true one-line statement>", "mechanism4w": "<4-word mechanism anchor>", "vsDiscriminator": "<look-alike discriminator>" }. HARD BAN: NEVER prepend "It is false that:" and NEVER insert uppercase "NOT".',
       '- Emit all required top-level arrays ([] if empty): pageLedger (page_1..page_N), knowledgeUnits, facts, classifications, traps (keep 50/50 traps even when conflicts is []), bridges, images (pixelDataAvailable: false, sourceTagId: P01_I01), imageOccurrences, puzzles, relationships, sourceOccurrences, conflicts ([]), resolutionLog, dedupeAudit.'
     ].join('\n');
     const V21_P2_TEXT = [
@@ -13548,19 +13549,19 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       'MANIFEST LOCK (TAXONOMY ONLY): Reuse manifest subject, topics, subtopics, tags, and relationship types for facts and images. Stop if subject mismatches. Never copy old facts or reuse canonical IDs; flag new terms as proposedNewTaxonomyTerm.',
       '4-WAY ROUTING AGAINST manifest.knownFactSummaries[]:',
       '- NEW -> emit in facts[] with new IDs and link images[] only to PDF #2 IDs.',
-      '- SAME_FACT -> emit in canonicalMatchCandidates[] with { "verdict": "SAME_FACT", "canonicalId": "<existing>", "newImageIds": [...] } (no duplicate fact).',
+      '- SAME_FACT -> emit in canonicalMatchCandidates[] with { "verdict": "SAME_FACT", "canonicalId": "<existing>", "newImageIds": [...], "newImageTagIds": [...] } (no duplicate fact).',
       '- NEW_NUANCE -> emit in canonicalMatchCandidates[] with { "verdict": "NEW_NUANCE", "canonicalId": "<existing>", "emitAsAction": "APPEND_NUANCE", "nuanceNote": "..." }.',
       '- Conflict/errata -> resolve in Stage 1 Gate first, emit in resolutionLog[] with "resolvedBy": "ADVANCED_AI_STAGE1_GATE" (use "RESOLVED_NOTE_UNCERTAIN", NEVER "FLAG_MANUAL_CHECK"), keep originalSourceText untouched, and keep "conflicts": [].',
-      'V2.1 ZERO-CONFLICT RULES: Enforce "conflicts": [], "dedupeAudit": { "conflictsResolvedInAI": <int>, "conflictsEmittedInJson": 0 }, non-blocking "NOT_VERIFIED" verification rule, traps[] preserved even when conflicts is [], and 3-rule "mutantSpec" (70/30 "FALSE_MUTANT"/"TRUE_CONTROL", one-line subtle swap, faultType incl EPONYM|NONE, wrongSpan, mechanism4w; HARD BAN on "It is false that:" and uppercase "NOT").',
+      'V2.1 ZERO-CONFLICT RULES: Enforce "conflicts": [], "dedupeAudit": { "rawCandidates": <int>, "collapsedSameFact": <int>, "keptNewNuance": <int>, "conflictsResolvedInAI": <int>, "conflictsEmittedInJson": 0, "netNewEmitted": <int>, "droppedWithinPdfDuplicates": <int> }, "sourceOccurrences[].kind": "source", non-blocking "NOT_VERIFIED" verification rule, traps[] preserved even when conflicts is [], and 3-rule "mutantSpec" (70/30 "FALSE_MUTANT"/"TRUE_CONTROL", one-line subtle swap, faultType incl EPONYM|NONE, wrongSpan, mechanism4w; HARD BAN on "It is false that:" and uppercase "NOT").',
       'V20.7 IMAGE CONTRACT: Emit imagePipelineContractVersion: "20.7.0", images[] (pixelDataAvailable: false, unique sourceTagId P01_I01 using 1-based physical pdfPageNumber), and 1-to-1 imageOccurrences[].'
     ].join('\n');
     const V21_STRUCT_TEXT = [
       'INICET MAY 2027 — SINGLE-TOPIC STRUCTURED TEXT ADD-ON (ZERO IMAGE TAGS)',
       'Output ONLY literal hyphen-prefixed lines (no intro, no markdown tables, no Mermaid, no Anki cards, ZERO IMG: tags):',
       '- FACT: [stmt] | CUE: [4–5 words] | HINT: [one Q&A] | PRI: [A/B/C]',
-      '- TRAP: [50/50 look-alike or exam mistake]',
+      '- TRAP: [exact distractor vs true answer + 4-word mechanism (never blunt "NOT" phrasing)]',
       '- CLASS: [name]: [subtype 1]; [subtype 2]; [subtype 3]',
-      'RULES: One testable point per line. Pair a "- TRAP:" line immediately after every PRI: A look-alike. For any disagreement/uncertainty, append [CHECK] [SRC: <authoritative ref>]. Preserve exact numbers, units, inequalities, sides, levels, and negations. Zero IMG: tags.'
+      'RULES: One testable point per line. CUE must NOT reveal the answer. Pair a "- TRAP:" line immediately after every PRI: A look-alike. Collapse exact/paraphrased duplicates keeping the clearest wording. For any disagreement/uncertainty, place [CHECK] at the start of the statement text and append [SRC: <original PDF wording>]. Preserve exact numbers, units, inequalities, sides, levels, and negations. Zero IMG: tags.'
     ].join('\n');
     const basePM = root.INICET_PROMPTS_MANIFEST || {};
     const copyStr = async (txt, label) => {
