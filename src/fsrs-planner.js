@@ -238,6 +238,7 @@
           <input type="checkbox" ${rampOn ? 'checked' : ''} onchange="INICET_FSRS_PLANNER.setRampEnabled(this.checked)" />
           Exam Retention Ramp (88% → 92% @60d → 95% @30d)
         </label>
+        <button type="button" class="btn btn-soft-rose" style="min-height:28px;font-size:11px;padding:0 10px;" onclick="INICET_FSRS_PLANNER.startRedZoneSession()">🚨 Start Red-Zone (&lt;70%)</button>
         <label style="display:flex;align-items:center;gap:6px;margin-left:auto;color:#cbd5e1;font-weight:700;">
           Daily Sprint Cap
           <input type="number" min="5" max="300" value="${cap}" class="form-control" style="width:68px;min-height:28px;padding:2px 6px;" onchange="INICET_FSRS_PLANNER.setDailyCap(this.value)" />
@@ -263,6 +264,33 @@
     if (!sprintQueue.length) renderSprintCard();
   }
 
+  function startRedZoneSession() {
+    const list = (typeof root.INICET_FLOW?.getPuzzlesList === 'function' ? root.INICET_FLOW.getPuzzlesList() : null)
+      || (Array.isArray(root.puzzles) ? root.puzzles : []);
+    const red = list.filter((p) => p && p.lastScore !== null && Number(p.lastScore) < 70);
+    if (!red.length) {
+      if (typeof root.showToast === 'function') root.showToast('No <70% Red-Zone topics yet — untouched (R0/Untested) topics are kept separate.');
+      return { started: false, count: 0 };
+    }
+    const queue = [];
+    for (const p of red) {
+      for (const pc of (p.pieces || [])) {
+        if (pc.quarantined) continue;
+        queue.push({ puzzle: p, piece: pc });
+      }
+    }
+    if (!queue.length) {
+      if (typeof root.showToast === 'function') root.showToast('Red-Zone topics have no active un-quarantined pieces.');
+      return { started: false, count: 0 };
+    }
+    sprintQueue = queue.slice(0, getDailyCap());
+    sprintIdx = 0;
+    sprintRevealed = false;
+    renderSprintCard();
+    if (typeof root.showToast === 'function') root.showToast(`🚨 Red-Zone Session started: ${sprintQueue.length} piece(s) from ${red.length} <70% topic(s).`);
+    return { started: true, count: sprintQueue.length, topics: red.length };
+  }
+
   root.INICET_FSRS_PLANNER = Object.freeze({
     getDaysToExam,
     isRampEnabled,
@@ -273,6 +301,7 @@
     recordPieceGrades,
     getWeakPieces,
     startWeakSprint,
+    startRedZoneSession,
     revealSprintAnswer,
     gradeSprintPiece,
     renderSprintCard,

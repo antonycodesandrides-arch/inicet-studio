@@ -50,6 +50,21 @@
     }
     .header-left, .header-right { box-sizing: border-box; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .brand { display: flex; align-items: center; gap: 7px; }
+    /* Compact checkbox & IBQ label fix (also normalizes FSRS topic-list checkboxes) */
+    input[type="checkbox"] { width: auto !important; flex: 0 0 auto !important; margin: 0 !important; accent-color: #22d3ee; cursor: pointer; }
+    .ibq-check-label { display: inline-flex; align-items: center; gap: 8px; width: fit-content; white-space: nowrap; font-size: 11.5px; font-weight: 700; color: #e2e8f0; cursor: pointer; }
+    .inicet-date-fields { display: grid !important; grid-template-columns: 1.5fr 1fr; gap: 14px; align-items: end; }
+    .inicet-date-fields > div { min-width: 0; }
+    .inicet-date-fields label { display: block; font-size: 11px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; white-space: nowrap; }
+    .inicet-hours-wrap { position: relative; display: flex; align-items: center; }
+    .inicet-hours-wrap input { padding-right: 54px !important; width: 100%; }
+    .inicet-hours-wrap .hrs-suffix { position: absolute; right: 10px; font-size: 11px; color: #94a3b8; pointer-events: none; font-weight: 600; }
+    .piece-img-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+    .piece-img-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 7px; background: rgba(15,23,42,.9); border: 1px solid rgba(34,211,238,.35); font-size: 10.5px; color: #cbd5e1; }
+    .piece-img-chip img { width: 26px; height: 26px; object-fit: cover; border-radius: 4px; cursor: zoom-in; }
+    .piece-img-chip .chip-del { background: rgba(244,63,94,.18); color: #fda4af; border: 1px solid rgba(244,63,94,.4); border-radius: 4px; width: 18px; height: 18px; line-height: 1; padding: 0; cursor: pointer; font-weight: 900; }
+    .quarantine-drawer { margin: 8px 0; padding: 9px 11px; border-radius: 10px; border: 1px solid rgba(245,158,11,.45); background: rgba(245,158,11,.08); }
+    .mutant-drill-card { margin: 8px 0; padding: 11px; border-radius: 10px; border: 1px solid rgba(244,63,94,.5); background: rgba(15,23,42,.92); display: grid; gap: 8px; }
     .brand-badge { position:relative; display:inline-flex; align-items:center; gap:4px; padding:5px 10px; border:1px solid rgba(255,255,255,.24); border-radius:10px; background:linear-gradient(120deg,#fbbf24 0%,#f59e0b 38%,#22d3ee 100%); color:#07111f; font-size:11px; line-height:1; font-weight:950; letter-spacing:.045em; text-shadow:0 1px 0 rgba(255,255,255,.24); box-shadow:0 3px 12px rgba(34,211,238,.16), inset 0 1px 0 rgba(255,255,255,.38); white-space:nowrap; }
     .brand-badge .brand-year { display:inline-flex; align-items:center; justify-content:center; min-width:19px; padding:3px 4px; border-radius:6px; background:rgba(7,17,31,.88); color:#f8fafc; font-size:10px; font-weight:950; letter-spacing:.02em; box-shadow:inset 0 1px 2px rgba(0,0,0,.3); }
     .brand-title { font-size: 13px; font-weight: 800; color: #fff; white-space: nowrap; }
@@ -1674,12 +1689,15 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
               <button type="button" class="btn btn-emerald" onclick="playMasterPlaylist()">▶ Play Master Audio</button>
               <button type="button" class="btn btn-soft-cyan" onclick="promotePatchesToPrimary()">⭐ Merge &amp; Promote Patches to Primary</button>
               <button type="button" id="btn-check-puzzle-dups" class="btn btn-soft-amber" onclick="INICET_PIG.runPuzzleDupCheck('active')" title="Scan puzzle pieces for exact duplicates, overlapping facts, and cue collisions">🔍 Check Duplicates</button>
+              <button type="button" id="btn-mutant-mode-puzzle" class="btn btn-soft-rose" onclick="window.INICET_OPEN_MUTANT_DRILL?.()" title="Spot the faulty word/number/side/negation and grade straight into FSRS-6">☣️ Mutant Mode</button>
               <button type="button" class="btn" onclick="openAddCustomGapModal()">+ Add Piece</button>
             </div>
           </div>
           <audio id="master-audio-player" controls style="width:100%;height:34px;display:none;"></audio>
           <div id="playlist-clips" style="display:flex;flex-direction:column;gap:5px;"></div>
         </div>
+        <div id="mutant-drill-host" style="display:none;"></div>
+        <div id="quarantine-drawer-host" style="display:none;"></div>
         <div id="puzzle-dup-report" class="card" style="display:none;border-color:var(--c-amber-border);"></div>
         <div id="primary-factcheck-banner" class="audit-banner" style="display:none;"></div>
         <div id="calibration-audit-banner" class="calib-flag" style="display:none;"></div>
@@ -1974,8 +1992,8 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             <div class="card" style="margin-top:12px;">
               <div class="card-title">🎯 INI-CET 2027 Exam Timeline</div>
               <div class="inicet-date-fields">
-                <div><label>Target exam date (tentative)</label><input id="inicet-exam-date" class="form-control" type="date" value="2027-05-22" onchange="saveInicetExamDate(this.value)"></div>
-                <div><label>Available study hours/day</label><input id="inicet-study-hours" class="form-control" type="number" min="1" max="16" step="0.5" value="8" onchange="saveInicetStudyHours(this.value)"></div>
+                <div><label for="inicet-exam-date">Target exam date (tentative)</label><input id="inicet-exam-date" class="form-control" type="date" value="2027-05-22" onchange="saveInicetExamDate(this.value)"></div>
+                <div><label for="inicet-study-hours">Available study hours/day</label><div class="inicet-hours-wrap"><input id="inicet-study-hours" class="form-control" type="number" min="1" max="16" step="0.5" value="8" onchange="saveInicetStudyHours(this.value)"><span class="hrs-suffix">hrs/day</span></div></div>
               </div>
               <div id="inicet-phase-timeline" style="margin-top:10px;"></div>
               <button type="button" class="btn btn-soft-cyan" style="margin-top:8px;" onclick="recalculateInicetPlan()">↻ Recalculate timeline</button>
@@ -3255,25 +3273,26 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
               <input id="ed-cue-${escapeHTML(pc.id)}" class="form-control" value="${escapeHTML(pc.cue)}" placeholder="4-word cue" />
               <input id="ed-hint-${escapeHTML(pc.id)}" class="form-control" value="${escapeHTML(pc.hintQ || '')}" placeholder="Socratic hint question" />
               <input id="ed-script-${escapeHTML(pc.id)}" class="form-control" value="${escapeHTML(pc.patchScript || '')}" placeholder="Read-aloud patch script" />
-              <label style="font-size:11px;display:flex;align-items:center;gap:6px;"><input id="ed-vis-${escapeHTML(pc.id)}" type="checkbox" ${pc.isVisual?'checked':''} /> IBQ / Visual Sign</label>
+              <label class="ibq-check-label"><input id="ed-vis-${escapeHTML(pc.id)}" type="checkbox" ${pc.isVisual?'checked':''} /> IBQ / Visual Sign</label>
               <input id="ed-vnote-${escapeHTML(pc.id)}" class="form-control" value="${escapeHTML(pc.visualNote || '')}" placeholder="Page citation or imaging sign (e.g., P02 · IBQ 2.6)" />
+              ${Array.isArray(pc.visualImages) && pc.visualImages.length ? `<div class="piece-img-chips">${pc.visualImages.map((im, ii) => `<span class="piece-img-chip"><span style="cursor:zoom-in;" onclick="openIbqSketchModal('${escapeJsAttr(im.key)}','${escapeJsAttr(im.caption || im.sourceTagId || im.key)}')">${escapeHTML(im.sourceTagId || im.label || im.key.slice(-10))}${im.caption ? ' · ' + escapeHTML(String(im.caption).slice(0,18)) : ''}</span><button type="button" class="chip-del" title="Remove this image (returns to Unmatched)" onclick="window.INICET_PIG?.unlinkImageFromPiece?.('${escapeJsAttr(im.key)}','${escapeJsAttr(p.id)}','${escapeJsAttr(pc.id)}');renderActivePuzzle();">×</button></span>`).join('')}</div>` : ''}
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 <label class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;cursor:pointer;">🖼️ + Add IBQ Images
                     <input type="file" accept="image/*" multiple style="display:none;" onchange="handlePieceIbqImageUpload(event, '${escapeJsAttr(pc.id)}')" />
                   </label>
-                ${pc.hasVisualImage ? `<button type="button" class="btn btn-soft-rose" style="min-height:28px;font-size:11px;" onclick="removePieceIbqImage('${escapeJsAttr(pc.id)}')">🗑 Remove Image</button>` : ''}
+                ${pc.hasVisualImage ? `<button type="button" class="btn btn-soft-rose" style="min-height:28px;font-size:11px;" onclick="removePieceIbqImage('${escapeJsAttr(pc.id)}')">🗑 Remove All</button>` : ''}
               </div>
               <div style="display:flex;gap:6px;justify-content:flex-end;">
                 <button type="button" class="btn" onclick="toggleInlinePieceEdit(null)">Cancel</button>
                 <button type="button" class="btn btn-emerald" onclick="saveInlinePieceEdit('${escapeJsAttr(pc.id)}')">Save</button>
               </div>
             </div>` : `
-            <div class="piece-fact">${escapeHTML(pc.fact)}</div>
+            <div class="piece-fact">${escapeHTML(pc.fact)}${(Array.isArray(pc.sourceOccurrences) && pc.sourceOccurrences.length >= 2) ? ` <span class="pill-mini pill-done" title="Reinforced across ${pc.sourceOccurrences.length} sources">${pc.sourceOccurrences.length} sources</span>` : ''}${pc.quarantined ? ` <span class="pill-mini pill-amber" title="${escapeHTML(pc.quarantineReason || 'Quarantined')}">🧊 Quarantined</span>` : ''}</div>
             ${Array.isArray(pc.branches) && pc.branches.length > 1 ? `<div class="class-tree-chip">${pc.branches.map((b, bi) => `${bi > 0 ? '<span class="class-sep">▸</span>' : ''}<span>${escapeHTML(b)}</span>`).join('')}</div>` : ''}
             <div class="piece-cue">4-Word Cue: ${escapeHTML(pc.cue)}</div>
             ${(!Array.isArray(pc.visualImages) || !pc.visualImages.length) && (Array.isArray(pc.images) && pc.images.length) ? `<div class="ibq-img-wrap">${pc.images.map(img => `<div class="ibq-slide"><img src="${escapeHTML(img.dataUrl || '')}" class="ibq-thumb" alt="${escapeHTML(img.label || '')}" onclick="openIbqSketchModal('${escapeJsAttr(img.id)}','${escapeJsAttr(img.label || '')}')" />${img.label ? `<span style="font-size:10.5px;color:#c7d2fe;">${escapeHTML(img.label)}</span>` : ''}</div>`).join('')}</div>` : ''}
             ${(getPieceImageList(p, pc).length || pc.hasVisualImage) ? `<div class="ibq-img-wrap" id="ibq-slot-${escapeHTML(pc.id)}"><span style="font-size:10px;color:#c7d2fe;">Loading IBQ carousel...</span></div>` : ''}`}
-          <div class="inline-patch-box ${pc.patchRecorded?'recorded':''}"><div class="patch-script-txt">"${escapeHTML(pc.patchScript || pc.fact)}"</div><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><button type="button" class="btn ${activePatchPieceId===pc.id?'btn-rose':'btn-cyan'}" style="min-height:28px;font-size:11px;" onclick="togglePatchRecording('${escapeJsAttr(pc.id)}')">${activePatchPieceId===pc.id?'⏹ Stop':'🎙️ Record Patch'}</button>${pc.patchRecorded?`<button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="playClipKey('${escapeJsAttr(p.id+'__patch__'+pc.id)}')">▶ Play</button><span class="pill-mini pill-done">✓ Patched</span>`:`<span class="pill-mini pill-empty">Audio Patch</span>`}<button type="button" class="btn btn-soft-indigo" style="min-height:28px;font-size:11px;margin-left:auto;background:var(--c-indigo-bg);border-color:var(--c-indigo-border);color:#c7d2fe;" onclick="INICET_FLOW.openImagePicker('${escapeJsAttr(pc.id)}')">📎 Attach Image${(pc.visualImages&&pc.visualImages.length)?' ('+pc.visualImages.length+')':''}</button></div></div>
+          <div class="inline-patch-box ${pc.patchRecorded?'recorded':''}"><div class="patch-script-txt">"${escapeHTML(pc.patchScript || pc.fact)}"</div><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><button type="button" class="btn ${activePatchPieceId===pc.id?'btn-rose':'btn-cyan'}" style="min-height:28px;font-size:11px;" onclick="togglePatchRecording('${escapeJsAttr(pc.id)}')">${activePatchPieceId===pc.id?'⏹ Stop':'🎙️ Record Patch'}</button>${pc.patchRecorded?`<button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="playClipKey('${escapeJsAttr(p.id+'__patch__'+pc.id)}')">▶ Play</button><span class="pill-mini pill-done">✓ Patched</span>`:`<span class="pill-mini pill-empty">Audio Patch</span>`}<button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="window.INICET_TOGGLE_QUARANTINE?.('${escapeJsAttr(p.id)}','${escapeJsAttr(pc.id)}')" title="Quarantine / release this piece from Recall & FSRS queues">${pc.quarantined?'↩ Release':'🧊 Quarantine'}</button><button type="button" class="btn btn-soft-indigo" style="min-height:28px;font-size:11px;margin-left:auto;background:var(--c-indigo-bg);border-color:var(--c-indigo-border);color:#c7d2fe;" onclick="INICET_FLOW.openImagePicker('${escapeJsAttr(pc.id)}')">📎 Attach Image${(pc.visualImages&&pc.visualImages.length)?' ('+pc.visualImages.length+')':''}</button></div></div>
         </div>`).join('') : '<div class="card">No puzzle pieces yet. Upload a PDF in Tab 1 or record Primary in Tab 2.</div>';
       document.getElementById('tangents-summary').textContent = `🧹 Filtered Tangents (${(p.tangents||[]).length})`;
       document.getElementById('tangents-list').innerHTML = (p.tangents||[]).map(t => `<div>• "${escapeHTML(t)}"</div>`).join('') || 'None.';
@@ -13357,6 +13376,130 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       } catch {}
     };
     try { root.INICET_REFRESH_MANIFEST_COUNTS(); } catch {}
+
+    // Quarantine button & Quarantined (N) drawer (removes piece from Recall/FSRS queues with 1-tap Release)
+    const renderQuarantineDrawer = () => {
+      const host = root.document.getElementById('quarantine-drawer-host');
+      const ap = typeof getActivePuzzle === 'function' ? getActivePuzzle() : null;
+      if (!host || !ap) return;
+      const qList = (ap.pieces || []).filter(x => x.quarantined);
+      if (!qList.length) { host.style.display = 'none'; host.innerHTML = ''; return; }
+      host.style.display = 'block';
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      host.innerHTML = `<div class="quarantine-drawer"><div style="font-size:12px;font-weight:800;color:#fde68a;margin-bottom:6px;">🧊 Quarantined (${qList.length}) — excluded from Recall &amp; FSRS queues</div>` +
+        qList.map(pc => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid rgba(245,158,11,.2);font-size:11.5px;"><span style="color:#e2e8f0;">${esc((pc.fact || '').slice(0, 90))} <em style="color:#fcd34d;">(${esc(pc.quarantineReason || 'Flagged')})</em></span><button type="button" class="btn btn-soft-cyan" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="window.INICET_TOGGLE_QUARANTINE('${esc(ap.id)}','${esc(pc.id)}')">↩ Release</button></div>`).join('') +
+        `</div>`;
+    };
+    root.INICET_RENDER_QUARANTINE_DRAWER = renderQuarantineDrawer;
+    root.INICET_TOGGLE_QUARANTINE = function (pid, pcId) {
+      const list = (typeof puzzles !== 'undefined' && Array.isArray(puzzles)) ? puzzles : [];
+      const p = list.find(x => x.id === pid);
+      const pc = p?.pieces?.find(x => x.id === pcId);
+      if (!pc) return;
+      if (pc.quarantined) {
+        pc.quarantined = false;
+        pc.quarantineReason = '';
+        if (typeof showToast === 'function') showToast('Released back to Recall & FSRS queues.');
+      } else {
+        const reason = (typeof prompt === 'function' ? prompt('Quarantine reason:\n1 = Conflict / Fact-Check\n2 = Missing / Wrong Image\n3 = Bad Phrasing\n4 = Duplicate Suspect', '1') : '1');
+        if (reason === null) return;
+        const map = { '1': 'Conflict / Fact-Check', '2': 'Missing / Wrong Image', '3': 'Bad Phrasing', '4': 'Duplicate Suspect' };
+        pc.quarantined = true;
+        pc.quarantineReason = map[String(reason).trim()] || String(reason).trim() || 'Flagged';
+        if (typeof showToast === 'function') showToast(`Quarantined (${pc.quarantineReason}).`);
+      }
+      if (typeof persistPuzzles === 'function') persistPuzzles();
+      if (typeof renderActivePuzzle === 'function') renderActivePuzzle();
+      renderQuarantineDrawer();
+    };
+
+    // Zero-AI Quarantine Mutant Mode (prefers mutantSpec from JSON; falls back to safe local swap)
+    const mutateLocally = (text) => {
+      const s = String(text || '');
+      const rules = [
+        [/\bNOT\b|\bnot\b/g, '', 'NEGATION'],
+        [/\b(is|are|was|were)\b/, '$1 NOT', 'NEGATION'],
+        [/\bleft\b/i, 'right', 'SIDE'],
+        [/\bright\b/i, 'left', 'SIDE'],
+        [/\banterior\b/i, 'posterior', 'SIDE'],
+        [/\bposterior\b/i, 'anterior', 'SIDE'],
+        [/\bupper\b/i, 'lower', 'LEVEL'],
+        [/\blower\b/i, 'upper', 'LEVEL'],
+        [/>/, '<', 'DIRECTION'],
+        [/</, '>', 'DIRECTION'],
+        [/↑/, '↓', 'DIRECTION'],
+        [/↓/, '↑', 'DIRECTION'],
+        [/\b(\d+(?:\.\d+)?)\b/, (m) => String(Number(m) * 2 || 10), 'NUMBER']
+      ];
+      for (const [re, rep, faultType] of rules) {
+        if (re.test(s)) {
+          re.lastIndex = 0;
+          const m = s.match(re);
+          const mutated = s.replace(re, rep);
+          if (mutated !== s) return { mutatedText: mutated, faultyText: m ? m[0] : '', correctText: m ? m[0] : '', faultType };
+        }
+      }
+      return { mutatedText: s + ' (always contraindicated)', faultyText: '(always contraindicated)', correctText: '(remove extra claim)', faultType: 'NEGATION' };
+    };
+    let activeMutant = null;
+    root.INICET_OPEN_MUTANT_DRILL = function () {
+      const host = root.document.getElementById('mutant-drill-host');
+      const ap = typeof getActivePuzzle === 'function' ? getActivePuzzle() : null;
+      if (!host || !ap) return;
+      const pool = (ap.pieces || []).filter(x => !x.quarantined && (x.fact || '').length > 10);
+      if (!pool.length) return (typeof showToast === 'function' ? showToast('No active pieces available for Mutant Mode.') : null);
+      const pc = pool.find(x => x.mutantSpec?.faultyText) || pool[Math.floor(Math.random() * pool.length)];
+      const orig = String(pc.fact || '');
+      const spec = pc.mutantSpec?.faultyText ? {
+        mutatedText: orig.replace(pc.mutantSpec.correctText || '', pc.mutantSpec.faultyText),
+        faultyText: pc.mutantSpec.faultyText,
+        correctText: pc.mutantSpec.correctText || '',
+        faultType: pc.mutantSpec.faultType || 'SPEC'
+      } : mutateLocally(orig);
+      activeMutant = { puzzle: ap, piece: pc, orig, ...spec };
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      host.style.display = 'block';
+      host.innerHTML = `<div class="mutant-drill-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="pill-mini pill-rose">☣️ MUTANT · Find the fault (${esc(spec.faultType)})</span>
+          <button type="button" class="btn" style="min-height:24px;padding:0 8px;font-size:10px;" onclick="document.getElementById('mutant-drill-host').style.display='none'">Close</button>
+        </div>
+        <div style="font-size:12.5px;color:#f8fafc;line-height:1.45;padding:8px;border-radius:8px;background:rgba(244,63,94,.08);border:1px solid rgba(244,63,94,.25);">${esc(spec.mutatedText)}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <input id="mutant-in-fault" class="form-control" placeholder="Faulty part you spotted..." />
+          <input id="mutant-in-fix" class="form-control" placeholder="Correct replacement..." />
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-cyan" style="min-height:30px;font-size:11px;" onclick="window.INICET_CHECK_MUTANT?.()">Check vs Original</button>
+          <button type="button" class="btn btn-soft-amber" style="min-height:30px;font-size:11px;" onclick="window.INICET_OPEN_MUTANT_DRILL()">↻ Next Mutant</button>
+        </div>
+        <div id="mutant-result-box" style="display:none;font-size:11.5px;color:#e2e8f0;"></div>
+      </div>`;
+    };
+    root.INICET_CHECK_MUTANT = function () {
+      if (!activeMutant) return;
+      const box = root.document.getElementById('mutant-result-box');
+      if (!box) return;
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      box.style.display = 'block';
+      box.innerHTML = `<div style="padding:7px;border-radius:7px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.35);margin-bottom:6px;"><b>Original:</b> ${esc(activeMutant.orig)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:11px;color:#94a3b8;">Grade to FSRS-6:</span>
+          <button type="button" class="btn btn-soft-rose" style="min-height:26px;font-size:10.5px;" onclick="window.INICET_GRADE_MUTANT(1)">Again (Wrong)</button>
+          <button type="button" class="btn btn-soft-amber" style="min-height:26px;font-size:10.5px;" onclick="window.INICET_GRADE_MUTANT(2)">Hard (Partial)</button>
+          <button type="button" class="btn btn-emerald" style="min-height:26px;font-size:10.5px;" onclick="window.INICET_GRADE_MUTANT(3)">Good (Correct)</button>
+        </div>`;
+    };
+    root.INICET_GRADE_MUTANT = function (rating) {
+      if (!activeMutant) return;
+      try {
+        const ret = root.INICET_FSRS_PLANNER?.getEffectiveRetention?.(root.INICET_FSRS_PLANNER.getDaysToExam?.() || 147) || 0.90;
+        if (root.INICET_V1650?.fsrs?.applyReview) root.INICET_V1650.fsrs.applyReview(activeMutant.piece, rating, new Date(), ret);
+        if (typeof persistPuzzles === 'function') persistPuzzles();
+        if (typeof showToast === 'function') showToast(`Mutant graded (${rating === 3 ? 'Good' : rating === 2 ? 'Hard' : 'Again'}) into FSRS-6.`);
+      } catch {}
+      root.INICET_OPEN_MUTANT_DRILL();
+    };
     // Hide duplicate Prompt 1/2 textarea cards (kept in DOM only as source text for top Copy buttons)
     ['v12-prompt1', 'v11-prompt2'].forEach(id => {
       const el = root.document.getElementById(id);

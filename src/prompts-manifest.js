@@ -25,6 +25,21 @@
 
   // Shared 3-layer External-AI Semantic Deduplication & Conflict Resolution Model
   const DEDUPE_PROTOCOL_TEXT = `EXTERNAL-AI SEMANTIC DEDUPLICATION & CONFLICT RESOLUTION MODEL (MANDATORY 3-LAYER PROTOCOL)
+INI-CET MAY 2027 ENRICHMENT FIELDS (include on every fact; REQUIRE mutantSpec & vsDiscriminator on priority "A"):
+- examArchetype: "DIRECT_FACT" | "TRAP_50_50" | "CLINICAL_VIGNETTE" | "ASSERTION_REASON" | "IBQ_SPOTTER" | "SEQUENCE" | "EXCEPTION"
+- isException: boolean (true for "except / least likely / most common non-X" twists)
+- clinicalTrigger: bedside clue or vignette phrase that unlocks recall
+- vsDiscriminator: 1-line contrast vs #1 look-alike distractor (REQUIRED on priority "A")
+- sequenceSteps: ordered steps array ([] if not a sequence)
+- mnemonic: concise memory hook ("" if none)
+- ibqPrompt: spotter prompt when tied to an image ("" otherwise)
+- mutantSpec: { faultyText, correctText, faultType: "NUMBER|UNIT|NEGATION|SIDE|LEVEL|DIRECTION|DRUG" } (REQUIRED on priority "A")
+PROMPT 2 4-WAY ROUTING & PHYSICAL-PAGE GUARD:
+- NEW -> facts[] with fresh PDF #2 IDs.
+- SAME_FACT -> canonicalMatchCandidates[] ONLY with verdict:"SAME_FACT" and any newImageIds[].
+- NEW_NUANCE -> canonicalMatchCandidates[] with verdict:"NEW_NUANCE", emitAsAction:"APPEND_NUANCE", and nuanceNote.
+- CONFLICT -> conflicts[] (and mark quarantined if KEEP_BOTH_TRAP or FLAG_MANUAL_CHECK).
+- Never trust printed page badges over 1-based physical pdfPageNumber; keep untouched original PDF locally for image extraction.
 Apply this protocol BEFORE emitting any JSON output so semantic duplicates are collapsed and clinical conflicts are NEVER silently merged or lost.
 
 LAYER 1 — CANONICAL CONCEPT TUPLE
