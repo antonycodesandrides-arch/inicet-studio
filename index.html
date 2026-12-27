@@ -1245,29 +1245,30 @@
             <input id="v11-restore-file" type="file" accept="application/json,.json" style="display:none" onchange="v11RestoreCanonicalFile(event)">
             <button type="button" class="btn" onclick="v11RollbackLastMerge()">↶ Roll back last merge / restore</button>
           </div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color,rgba(148,163,184,.25));">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:8px;">
+              <label style="flex:1;min-width:170px;font-size:11px;font-weight:700;color:#cbd5e1;">Subject
+                <input id="v16-manifest-subject" class="form-control" type="text" value="Anatomy" placeholder="e.g. Anatomy" style="margin-top:4px;">
+              </label>
+              <label style="flex:1;min-width:170px;font-size:11px;font-weight:700;color:#cbd5e1;">Collection / Topic (optional)
+                <input id="v16-manifest-collection" class="form-control" type="text" placeholder="e.g. Upper limb" style="margin-top:4px;">
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-indigo" onclick="v16GenerateSubjectManifest()">🧬 Generate Manifest</button>
+              <button type="button" class="btn" onclick="v16DownloadSubjectManifest()">⬇ Download Manifest JSON</button>
+              <button type="button" class="btn" onclick="document.getElementById('v16-manifest-file').click()">📂 Load Manifest</button>
+              <button type="button" class="btn btn-soft-cyan" onclick="v16CopyManifest()">📋 Copy Manifest</button>
+              <input id="v16-manifest-file" type="file" accept="application/json,.json" style="display:none" onchange="v16LoadSubjectManifest(event)">
+            </div>
+            <details style="margin-top:8px;">
+              <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#94a3b8;">Manifest JSON &amp; status (2nd+ PDF with Prompt 2)</summary>
+              <textarea id="v16-manifest-json" class="form-control" rows="6" spellcheck="false" placeholder="Generate a manifest from the current canonical database, or load a previously exported subject manifest." style="margin-top:8px;font-family:ui-monospace,monospace;font-size:11px;"></textarea>
+              <div id="v16-manifest-status" class="card-sub" style="margin-top:6px;">No manifest loaded. Generate one after selecting the subject represented in the canonical database.</div>
+            </details>
+          </div>
           <div id="v11-restore-status" class="card-sub" style="margin-top:8px;">Canonical restore accepts a full Knowledge JSON export, validates it, and creates a recovery checkpoint before replacement.</div>
           <div id="v11-build-output" class="card-sub" style="margin-top:10px;"></div>
-        </div>
-        <div class="card" id="v16-subject-manifest-card">
-          <div class="card-title">🧬 Subject Schema Manifest — Incremental Extraction</div>
-          <div class="card-sub">Generate a compact structure-only manifest from the current canonical database. It carries subject identity, taxonomy, approved tags, record conventions and existing canonical IDs — not the full fact inventory. Attach this manifest with the next original PDF when using Prompt 1.</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0;">
-            <label style="flex:1;min-width:180px;">Subject identity
-              <input id="v16-manifest-subject" class="form-control" type="text" value="Anatomy" placeholder="e.g. Anatomy" style="margin-top:5px;">
-            </label>
-            <label style="flex:1;min-width:180px;">Collection (optional)
-              <input id="v16-manifest-collection" class="form-control" type="text" placeholder="e.g. Upper limb" style="margin-top:5px;">
-            </label>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-indigo" onclick="v16GenerateSubjectManifest()">🧬 Generate Manifest</button>
-            <button type="button" class="btn" onclick="v16DownloadSubjectManifest()">⬇ Download Manifest JSON</button>
-            <button type="button" class="btn" onclick="document.getElementById('v16-manifest-file').click()">📂 Load Manifest</button>
-            <button type="button" class="btn btn-soft-cyan" onclick="v16CopyManifest()">📋 Copy Manifest</button>
-            <input id="v16-manifest-file" type="file" accept="application/json,.json" style="display:none" onchange="v16LoadSubjectManifest(event)">
-          </div>
-          <textarea id="v16-manifest-json" class="form-control" rows="8" spellcheck="false" placeholder="Generate a manifest from the current canonical database, or load a previously exported subject manifest." style="margin-top:10px;font-family:ui-monospace,monospace;font-size:11px;"></textarea>
-          <div id="v16-manifest-status" class="card-sub" style="margin-top:8px;">No manifest loaded. Generate one after selecting the subject represented in the canonical database.</div>
         </div>
         <div class="card">
           <div class="card-title">📋 Extraction Prompts — V16.4.1</div>
