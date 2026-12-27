@@ -11387,6 +11387,10 @@ root.INICET_PDF_UI=Object.freeze({run,selectPdf,openManifestPicker,importManifes
  }
  function tag(b){
   if(actorByNode.has(b))return actorByNode.get(b);
+  if(b.id==='v11-ma-submit'&&b.getAttribute?.('data-actor-id')==='v11-merge-btn'&&b.getAttribute?.('data-actor-contract-id')==='PWC-KB-IMPORT'){
+   const delegated={actorId:'v11-merge-btn',elementId:b.id,label:clean(b.innerText||'Confirm Merge'),handler:'modal-confirm-delegate',contractId:'PWC-KB-IMPORT',contractVersion:'1.0.0',actorClass:'PROTECTED_WRITE_DELEGATE',adapterId:null,parserId:null,domain:'canonical-knowledge',commandId:'cmd.v11-merge-btn',commandKind:'PROTECTED_WRITE_COMMAND',adapterBindingStatus:'EVENT_BOUND_DELEGATE',executionStatus:'EVENT_BOUND_LIVE_CLICK'};
+   actorByNode.set(b,delegated);return delegated;
+  }
   const sig=signature(b),explicitActorId=clean(b.getAttribute?.('data-actor-id')||'');
   const base=explicitActorId||(b.id?'ACT-'+b.id.replace(/[^A-Za-z0-9_-]/g,'-'):'ACT-'+fnv(sig));
   const n=(used.get(base)||0)+1;used.set(base,n);
