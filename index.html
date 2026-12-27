@@ -9251,7 +9251,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       }return H.map(x=>x.toString(16).padStart(8,'0')).join('');
     }
     async function v11Sha256(s){const bytes=new TextEncoder().encode(String(s));if(globalThis.crypto?.subtle){const digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}throw new Error('SHA-256 unavailable in this browser context; merge safely stopped.');}
-    function v11CanonicalJSON(x){if(Array.isArray(x))return '['+x.map(v11CanonicalJSON).join(',')+']';if(x&&typeof x==='object')return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+v11CanonicalJSON(x[k])).join(',')+'}';return JSON.stringify(x);}
+    function v11CanonicalJSON(x){if(Array.isArray(x))return '['+x.map(v=>(v===undefined||typeof v==='function'||typeof v==='symbol')?'null':v11CanonicalJSON(v)).join(',')+']';if(x&&typeof x==='object'){if(typeof x.toJSON==='function')return v11CanonicalJSON(x.toJSON());return '{'+Object.keys(x).filter(k=>x[k]!==undefined&&typeof x[k]!=='function'&&typeof x[k]!=='symbol').sort().map(k=>JSON.stringify(k)+':'+v11CanonicalJSON(x[k])).join(',')+'}';}return JSON.stringify(x);}
     function v11Occurrence(sourceId,entityId,pageId,kind='source'){return {id:v11StableId('OCC',sourceId,entityId+'|'+pageId+'|'+kind),sourceId,entityId,pageId:String(pageId??''),kind};}
     function v11Union(a,b){return [...new Set([...v11Arrays(a),...v11Arrays(b)].map(x=>{if(typeof x==='string'||typeof x==='number')return String(x);if(x&&typeof x==='object'&&!Array.isArray(x)&&typeof x.id==='string')return x.id;return '';}).filter(Boolean))];}
     function v11NormalizeOccurrenceRefs(store=v11KB){const occurrences=v11Arrays(store.sourceOccurrences);const valid=new Set(occurrences.map(o=>String(o?.id||'')).filter(Boolean));for(const fact of v11Arrays(store.facts)){fact.sourceOccurrences=v11Union(fact.sourceOccurrences,[]).filter(id=>valid.has(id)&&id!=='[object Object]');}return {occurrenceCount:occurrences.length,invalidFactRefs:v11Arrays(store.facts).reduce((n,f)=>n+v11Arrays(f.sourceOccurrences).filter(id=>!valid.has(id)||id==='[object Object]').length,0)};}
@@ -9529,7 +9529,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
           const occId=isRemapped&&v11KB.sourceOccurrences.some(x=>String(x.id)===String(o.id)&&String(x.entityId)!==remappedId)
             ?v11StableId('OCC',occSourceId,remappedId+'|'+pageId+'|'+(o.kind||'source'))
             :(o.id||v11StableId('OCC',occSourceId,remappedId+'|'+pageId+'|'+(o.kind||'source')));
-          const occurrence={...o,id:occId,sourceId:occSourceId,entityId:remappedId,pageId,originalEntityId:isRemapped?rawEntityId:o.originalEntityId};
+          const occurrence={...o,id:occId,sourceId:occSourceId,entityId:remappedId,pageId,...(isRemapped?{originalEntityId:rawEntityId}:(o.originalEntityId!==undefined?{originalEntityId:o.originalEntityId}:{}))};
           if(v11LinkOccurrence(canonicalEntity,occurrence))added.sourceOccurrences++;
         }else if(rawEntityId){
           // Unknown entity not in canonical storage or reviewQueue — keep so integrity audit flags genuine corruption.
@@ -9655,7 +9655,8 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       const status=document.getElementById('v11-merge-diagnostic');if(status)status.textContent='Protected canonical import approved. Dispatching through the registered V11 handler…';
       const result=await api.dispatch(requestId);
       if(result.status!=='COMMITTED_CANONICAL'||result.canonicalWrite!==true||result.readbackVerified!==true){
-        const msg='Protected import did not complete: '+String(result.reason||result.status||'UNKNOWN_FAILURE');
+        const detailErr=result.error||result.detail?.error||'';
+        const msg='Protected import did not complete: '+String(result.reason||result.status||'UNKNOWN_FAILURE')+(detailErr?' — '+String(detailErr):'');
         if(status){status.textContent=msg;status.style.borderColor='var(--c-rose-border)';}
         showToast(msg);return;
       }
