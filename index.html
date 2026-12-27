@@ -9572,6 +9572,61 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         if(btn)btn.disabled=!(v11Pending&&v11Pending.report&&v11Pending.report.errors.length===0&&v11Pending.report.pageCoverage?.complete===true);
       }
     }
+    function v11OpenMergeApprovalModal({sourceId,requestId,summaryLine,defaultReviewer}){
+      return new Promise(resolve=>{
+        const old=document.getElementById('v11-merge-approval-modal');if(old)old.remove();
+        const ov=document.createElement('div');ov.id='v11-merge-approval-modal';
+        ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.78);display:flex;align-items:center;justify-content:center;padding:16px;';
+        ov.innerHTML=`<div style="width:100%;max-width:480px;background:#0f172a;border:1px solid rgba(34,211,238,.4);border-radius:14px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.55);color:#f8fafc;display:grid;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div style="font-size:15px;font-weight:800;">🔒 Authorize Canonical Merge</div>
+            <button type="button" id="v11-ma-x" class="btn" style="min-height:26px;padding:0 8px;font-size:12px;">✕</button>
+          </div>
+          <div style="font-size:11px;color:#94a3b8;line-height:1.45;">Source: <b style="color:#e2e8f0;">${escapeHTML(sourceId)}</b><br>Audit token: <code style="color:#67e8f9;font-size:10.5px;">${escapeHTML(requestId)}</code></div>
+          <label style="display:grid;gap:4px;font-size:11.5px;font-weight:700;color:#cbd5e1;">Reviewer ID / initials *
+            <input id="v11-ma-reviewer" class="form-control" type="text" value="${escapeHTML(defaultReviewer||'')}" placeholder="e.g. DA" style="margin:0;" />
+          </label>
+          <label style="display:grid;gap:4px;font-size:11.5px;font-weight:700;color:#cbd5e1;">Review note *
+            <input id="v11-ma-note" class="form-control" type="text" value="${escapeHTML(summaryLine||'')}" style="margin:0;" />
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#e2e8f0;cursor:pointer;">
+            <input id="v11-ma-check" type="checkbox" style="width:auto;flex:0 0 auto;margin:0;" />
+            <span>I confirmed source identity, page coverage, and merge preview</span>
+          </label>
+          <label style="display:grid;gap:4px;font-size:11.5px;font-weight:700;color:#cbd5e1;">Type exactly <code>MERGE</code> to authorize
+            <input id="v11-ma-confirm-txt" class="form-control" type="text" autocomplete="off" placeholder="MERGE" style="margin:0;" />
+          </label>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+            <button type="button" id="v11-ma-cancel" class="btn">Cancel</button>
+            <button type="button" id="v11-ma-submit" class="btn btn-emerald" disabled>Confirm Merge</button>
+          </div>
+        </div>`;
+        document.body.appendChild(ov);
+        const revEl=ov.querySelector('#v11-ma-reviewer');
+        const noteEl=ov.querySelector('#v11-ma-note');
+        const chkEl=ov.querySelector('#v11-ma-check');
+        const txtEl=ov.querySelector('#v11-ma-confirm-txt');
+        const subBtn=ov.querySelector('#v11-ma-submit');
+        const sync=()=>{subBtn.disabled=!(revEl.value.trim()&&noteEl.value.trim()&&chkEl.checked&&txtEl.value==='MERGE');};
+        const close=(val)=>{ov.remove();resolve(val);};
+        revEl.addEventListener('input',sync);
+        noteEl.addEventListener('input',sync);
+        chkEl.addEventListener('change',sync);
+        txtEl.addEventListener('input',sync);
+        ov.querySelector('#v11-ma-x').onclick=()=>close(null);
+        ov.querySelector('#v11-ma-cancel').onclick=()=>close(null);
+        ov.addEventListener('keydown',e=>{if(e.key==='Escape')close(null);});
+        subBtn.onclick=()=>{
+          const reviewerId=revEl.value.trim();
+          const reviewNote=noteEl.value.trim();
+          if(!reviewerId||!reviewNote||!chkEl.checked||txtEl.value!=='MERGE')return;
+          try{localStorage.setItem('inicet_reviewer_id',reviewerId);}catch{}
+          close({reviewerId,reviewNote});
+        };
+        sync();
+        setTimeout(()=>{if(!revEl.value.trim())revEl.focus();else txtEl.focus();},10);
+      });
+    }
     async function v11CommitImport(){
       if(window.INICET_CANONICAL_PROMOTION_BLOCKED)return showToast('Canonical import blocked: restored backup is partial; complete source coverage and human review first.');
       if(!v11EnsureStorageWritable())return;
@@ -9585,16 +9640,17 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       const unresolvedQuarantineCount=v11Pending.preview.candidates.filter(c=>c.action==='quarantine').length;
       if(unresolvedQuarantineCount!==0)return showToast('Protected import blocked: unresolved quarantined candidates remain.');
       const validationReportId='V11-VALIDATION-'+sourceHash.slice(0,24);
-      const reviewerId=String(prompt('Human reviewer ID / initials (required; do not leave blank):')||'').trim();if(!reviewerId)return showToast('Protected import cancelled: reviewer identity is required.');
-      const reviewNote=String(prompt('Review note: confirm source identity, page coverage, quarantine count and reconciliation preview:')||'').trim();if(!reviewNote)return showToast('Protected import cancelled: review note is required.');
+      const defaultReviewer=(()=>{try{return localStorage.getItem('inicet_reviewer_id')||'';}catch{return '';}})();
+      const summaryLine=`${r.pageCoverage.ledgerCount}/${r.pageCoverage.pageCount} pages · ${r.counts?.facts??0} facts · ${r.counts?.traps??0} traps · ${r.counts?.conflicts??0} conflicts`;
+      const modalRes=await v11OpenMergeApprovalModal({sourceId,requestId,summaryLine,defaultReviewer});
+      if(!modalRes)return showToast('Protected import cancelled. No canonical write was attempted.');
+      const {reviewerId,reviewNote}=modalRes;
       const api=window.INICET_PROTECTED_WRITE_V21610;if(!api)return showToast('Protected-write contract foundation is unavailable. Import remains blocked.');
       const staged=api.stage('PWC-KB-IMPORT',{requestId,actorId:'v11-merge-btn',payload:{sourceId,sourceHash,validatedImport:{sourceId,payloadDigest:sourceHash,pageCoverageComplete:true,unresolvedQuarantineCount},validationReportId}});
       if(staged.status!=='STAGED_REQUIRES_HUMAN_REVIEW')return showToast('Protected import staging failed: '+String(staged.reason||staged.status));
       const expected='APPROVE PWC-KB-IMPORT '+requestId;
-      const typed=String(prompt('Type exactly to authorize this canonical source import:\n'+expected)||'');
-      if(typed!==expected){api.cancel?.(requestId);return showToast('Protected import cancelled: typed approval did not match. No canonical write was attempted.');}
-      const approval=await api.approve(requestId,typed,{humanReviewed:true,reviewerId,reviewNote});
-      if(approval.status!=='APPROVED_AWAITING_DISPATCH')return showToast('Protected import approval rejected. No canonical write was attempted.');
+      const approval=await api.approve(requestId,expected,{humanReviewed:true,reviewerId,reviewNote});
+      if(approval.status!=='APPROVED_AWAITING_DISPATCH'){api.cancel?.(requestId);return showToast('Protected import approval rejected. No canonical write was attempted.');}
       const before=v11KB.sources.length;
       const status=document.getElementById('v11-merge-diagnostic');if(status)status.textContent='Protected canonical import approved. Dispatching through the registered V11 handler…';
       const result=await api.dispatch(requestId);
