@@ -1199,7 +1199,11 @@
                 <option value="Anesthesiology">Anesthesiology</option>
               </select>
             </label>
-            <button type="button" class="btn btn-soft-amber" style="min-height:36px;" onclick="window.INICET_PROMPTS_MANIFEST?.downloadSubjectSchemaManifest?.(document.getElementById('manifest-subject-select')?.value || document.getElementById('v11-subject')?.value || 'Anatomy', { kb: v11KB, puzzles })">📥 Download Manifest JSON</button>
+            <label style="flex:1;min-width:190px;font-size:11px;font-weight:700;color:#cbd5e1;">
+              Topic / Subtopic (optional)
+              <input id="manifest-topic-filter" class="form-control" type="text" placeholder="Blank = full subject" style="margin-top:4px;" />
+            </label>
+            <button type="button" class="btn btn-soft-amber" style="min-height:36px;" onclick="(function(){const subj=document.getElementById('manifest-subject-select')?.value||document.getElementById('v11-subject')?.value||'Anatomy';const topic=String(document.getElementById('manifest-topic-filter')?.value||'').trim();if(!topic){window.INICET_PROMPTS_MANIFEST?.downloadSubjectSchemaManifest?.(subj,{kb:v11KB,puzzles});return;}const m=window.INICET_PROMPTS_MANIFEST?.buildSubjectSchemaManifest?.(subj,{kb:v11KB,puzzles});if(!m)return;const q=topic.toLowerCase();const keep=x=>JSON.stringify(x||'').toLowerCase().includes(q);m.topicFilter=topic;if(Array.isArray(m.knownFactSummaries))m.knownFactSummaries=m.knownFactSummaries.filter(keep);if(Array.isArray(m.topics))m.topics=m.topics.filter(keep);const blob=new Blob([JSON.stringify(m,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='INICET_'+subj.replace(/[^A-Za-z0-9_-]+/g,'_')+'_'+topic.replace(/[^A-Za-z0-9_-]+/g,'_')+'_Manifest.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);showToast('Filtered manifest downloaded for '+subj+' :: '+topic+'.');})()">📥 Download Manifest JSON</button>
             <button type="button" class="btn btn-soft-cyan" style="min-height:36px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt ? window.INICET_PROMPTS_MANIFEST.copyPrompt('p2') : v12CopyPrompt('v11-prompt2','Prompt 2 (Update/Review)')">📋 Copy Prompt 2 (2nd+ PDF)</button>
             <button type="button" class="btn" style="min-height:36px;" onclick="window.INICET_PROMPTS_MANIFEST?.copyPrompt?.('verdict')">📋 Copy Semantic Verdict Prompt</button>
           </div>
@@ -1244,28 +1248,6 @@
             <button type="button" class="btn btn-soft-cyan" onclick="document.getElementById('v11-restore-file').click()">🛡️ Restore Canonical Knowledge Base</button>
             <input id="v11-restore-file" type="file" accept="application/json,.json" style="display:none" onchange="v11RestoreCanonicalFile(event)">
             <button type="button" class="btn" onclick="v11RollbackLastMerge()">↶ Roll back last merge / restore</button>
-          </div>
-          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color,rgba(148,163,184,.25));">
-            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:8px;">
-              <label style="flex:1;min-width:170px;font-size:11px;font-weight:700;color:#cbd5e1;">Subject
-                <input id="v16-manifest-subject" class="form-control" type="text" value="Anatomy" placeholder="e.g. Anatomy" style="margin-top:4px;">
-              </label>
-              <label style="flex:1;min-width:170px;font-size:11px;font-weight:700;color:#cbd5e1;">Collection / Topic (optional)
-                <input id="v16-manifest-collection" class="form-control" type="text" placeholder="e.g. Upper limb" style="margin-top:4px;">
-              </label>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-indigo" onclick="v16GenerateSubjectManifest()">🧬 Generate Manifest</button>
-              <button type="button" class="btn" onclick="v16DownloadSubjectManifest()">⬇ Download Manifest JSON</button>
-              <button type="button" class="btn" onclick="document.getElementById('v16-manifest-file').click()">📂 Load Manifest</button>
-              <button type="button" class="btn btn-soft-cyan" onclick="v16CopyManifest()">📋 Copy Manifest</button>
-              <input id="v16-manifest-file" type="file" accept="application/json,.json" style="display:none" onchange="v16LoadSubjectManifest(event)">
-            </div>
-            <details style="margin-top:8px;">
-              <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#94a3b8;">Manifest JSON &amp; status (2nd+ PDF with Prompt 2)</summary>
-              <textarea id="v16-manifest-json" class="form-control" rows="6" spellcheck="false" placeholder="Generate a manifest from the current canonical database, or load a previously exported subject manifest." style="margin-top:8px;font-family:ui-monospace,monospace;font-size:11px;"></textarea>
-              <div id="v16-manifest-status" class="card-sub" style="margin-top:6px;">No manifest loaded. Generate one after selecting the subject represented in the canonical database.</div>
-            </details>
           </div>
           <div id="v11-restore-status" class="card-sub" style="margin-top:8px;">Canonical restore accepts a full Knowledge JSON export, validates it, and creates a recovery checkpoint before replacement.</div>
           <div id="v11-build-output" class="card-sub" style="margin-top:10px;"></div>
@@ -10086,9 +10068,9 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         manifestPurpose:'Structure and taxonomy guidance only. Not a medical source and not a replacement for the canonical Knowledge Base.'
       };
       const box=document.getElementById('v16-manifest-json');
-      box.value=JSON.stringify(manifest,null,2);
+      if(box)box.value=JSON.stringify(manifest,null,2);
       const status=document.getElementById('v16-manifest-status');
-      status.textContent=`Manifest generated for ${subject}. ${manifest.taxonomy.knowledgeUnitTitles.length} taxonomy terms and ${manifest.canonicalIdRegistry.knowledgeUnits.length} existing knowledge-unit IDs. Legacy records without an explicit subject tag are excluded and counted separately; do not silently mix subjects. Attach this file with the next PDF.`;
+      if(status)status.textContent=`Manifest generated for ${subject}. ${manifest.taxonomy.knowledgeUnitTitles.length} taxonomy terms and ${manifest.canonicalIdRegistry.knowledgeUnits.length} existing knowledge-unit IDs. Legacy records without an explicit subject tag are excluded and counted separately; do not silently mix subjects. Attach this file with the next PDF.`;
       return manifest;
     }
     function v16ReadManifest(){
@@ -10108,11 +10090,11 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
     function v16LoadSubjectManifest(ev){
       const file=ev.target.files?.[0];if(!file)return;
       const reader=new FileReader();
-      reader.onload=()=>{try{const m=JSON.parse(String(reader.result||''));if(m.manifestSchema!==V16_MANIFEST_SCHEMA||!m.subject)throw new Error('Unsupported manifest format.');document.getElementById('v16-manifest-json').value=JSON.stringify(m,null,2);document.getElementById('v16-manifest-subject').value=m.subject;document.getElementById('v16-manifest-collection').value=(m.collectionHierarchy||[]).join(' / ');document.getElementById('v16-manifest-status').textContent=`Loaded ${m.subject} manifest v${m.manifestVersion||'unknown'}. Attach it with the next original PDF and use Prompt 1.`;showToast('Subject manifest loaded.');}catch(e){showToast('Manifest load failed: '+e.message);}};reader.readAsText(file);ev.target.value='';
+      reader.onload=()=>{try{const m=JSON.parse(String(reader.result||''));if(m.manifestSchema!==V16_MANIFEST_SCHEMA||!m.subject)throw new Error('Unsupported manifest format.');const jb=document.getElementById('v16-manifest-json');if(jb)jb.value=JSON.stringify(m,null,2);const sb=document.getElementById('v16-manifest-subject');if(sb)sb.value=m.subject;const cb=document.getElementById('v16-manifest-collection');if(cb)cb.value=(m.collectionHierarchy||[]).join(' / ');const st=document.getElementById('v16-manifest-status');if(st)st.textContent=`Loaded ${m.subject} manifest v${m.manifestVersion||'unknown'}.`;showToast('Subject manifest loaded.');}catch(e){showToast('Manifest load failed: '+e.message);}};reader.readAsText(file);ev.target.value='';
     }
     async function v16CopyManifest(){
-      try{v16ReadManifest();const text=document.getElementById('v16-manifest-json').value;await navigator.clipboard.writeText(text);showToast('Manifest JSON copied.');}
-      catch(e){const box=document.getElementById('v16-manifest-json');box.focus();box.select();showToast('Select and copy the manifest JSON manually.');}
+      try{v16ReadManifest();const box=document.getElementById('v16-manifest-json');if(!box)return showToast('Use the Subject Schema Manifest card above.');await navigator.clipboard.writeText(box.value);showToast('Manifest JSON copied.');}
+      catch(e){const box=document.getElementById('v16-manifest-json');if(box){box.focus();box.select();showToast('Select and copy the manifest JSON manually.');}else showToast('Manifest unavailable.');}
     }
 
     document.addEventListener('DOMContentLoaded',()=>{const p=document.getElementById('v11-prompt2');if(p)p.value=window.INICET_PROMPTS_MANIFEST?.PROMPT_2_TEXT||V11_PROMPT2;const p1=document.getElementById('v12-prompt1');if(p1)p1.value=window.INICET_PROMPTS_MANIFEST?.PROMPT_1_TEXT||V12_PROMPT1;v11RenderKB();});
