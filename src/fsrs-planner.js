@@ -77,7 +77,7 @@
     for (const r of results) {
       const pc = byId.get(r.pieceId);
       if (!pc) continue;
-      if (r.status === 'unmarked' || r.status === 'not_assessed') continue;
+      if (r.status !== 'missed' && r.status !== 'partial' && r.status !== 'matched') continue;
       const rating = r.status === 'missed' ? 1 : r.status === 'partial' ? 2 : 3;
       pc.lastRecallGrade = r.status;
       try {
@@ -274,7 +274,7 @@
   function startRedZoneSession() {
     const list = (typeof root.INICET_FLOW?.getPuzzlesList === 'function' ? root.INICET_FLOW.getPuzzlesList() : null)
       || (Array.isArray(root.puzzles) ? root.puzzles : []);
-    const red = list.filter((p) => p && p.lastScore !== null && Number(p.lastScore) < 70);
+    const red = list.filter((p) => p && p.lastScore != null && Number.isFinite(Number(p.lastScore)) && Number(p.lastScore) < 70);
     if (!red.length) {
       if (typeof root.showToast === 'function') root.showToast('No <70% Red-Zone topics yet — untouched (R0/Untested) topics are kept separate.');
       return { started: false, count: 0 };
@@ -283,7 +283,15 @@
     for (const p of red) {
       for (const pc of (p.pieces || [])) {
         if (pc.quarantined) continue;
-        queue.push({ puzzle: p, piece: pc });
+        queue.push({
+          puzzleId: p.id,
+          subject: p.subject || 'General',
+          subtopic: p.subtopic || '',
+          stars: Number(p.stars || 0),
+          piece: pc,
+          overdue: !!(pc.fsrs?.due && Date.parse(pc.fsrs.due) <= Date.now()),
+          due: pc.fsrs?.due ? Date.parse(pc.fsrs.due) : null
+        });
       }
     }
     if (!queue.length) {

@@ -696,7 +696,14 @@ STRICT RULES
 
       const hasCheck = /\[CHECK\]/i.test(trimmed);
       const hasAdded = /\[ADDED\]/i.test(trimmed);
-      const cleanFlagged = (s) => cleanText(String(s || '').replace(/^\s*(?:\[(?:CHECK|ADDED)\]\s*)+/i, ''));
+      const srcMatch = statementRaw.match(/\[SRC\s*:\s*([^\]]+)\]/i);
+      const extractedSrc = srcMatch ? cleanText(srcMatch[1]) : '';
+      const cleanFlagged = (s) => cleanText(
+        String(s || '')
+          .replace(/\[SRC\s*:\s*[^\]]*\]/gi, '')
+          .replace(/\[(?:CHECK|ADDED)\]/gi, '')
+          .replace(/\s{2,}/g, ' ')
+      );
 
       const rawStatement = cleanFlagged(statementRaw);
       const cueRaw = cleanFlagged(kv.CUE || '');
@@ -748,7 +755,7 @@ STRICT RULES
         id: `pc_v2_${Date.now()}_${seq}`,
         kind,
         fact,
-        sourceText: rawStatement,
+        sourceText: extractedSrc || rawStatement,
         origin,
         cue,
         hintQ,
@@ -758,6 +765,7 @@ STRICT RULES
         addedExplanation: hasAdded,
         patchRecorded: false
       };
+      if (extractedSrc) piece.originalSourceText = extractedSrc;
       if (branches && branches.length) piece.branches = branches;
 
       pieces.push(piece);

@@ -8820,12 +8820,13 @@ function validatePrompt1ImagePipelineContract(importJson){
  const pageById=new Map(pages.map(p=>[String(p.pageId),p]));
  const imageById=new Map();
  const keys=new Set();
+ const seenTags=new Set();
  for(const [i,img] of images.entries()){
   const path='images['+i+']';
   if(!img||typeof img!=='object'){errors.push(path+':OBJECT_REQUIRED');continue;}
   const id=String(img.id||'').trim(),tag=String(img.sourceTagId||'').trim().toUpperCase();
   if(!id)errors.push(path+':ID_REQUIRED');else if(imageById.has(id))errors.push(path+':DUPLICATE_IMAGE_ID:'+id);else imageById.set(id,img);
-  if(!tag)errors.push(path+':SOURCE_TAG_ID_REQUIRED');
+  if(!tag)errors.push(path+':SOURCE_TAG_ID_REQUIRED');else if(seenTags.has(tag))errors.push(path+':DUPLICATE_SOURCE_TAG_ID:'+tag);else seenTags.add(tag);
   const page=Number(img.pdfPageNumber??img.page),index=Number(img.index);
   if(!Number.isInteger(page)||page<1)errors.push(path+':PHYSICAL_PAGE_INVALID');
   if(!Number.isInteger(index)||index<1)errors.push(path+':PAGE_IMAGE_INDEX_INVALID');
@@ -9294,9 +9295,11 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
           for(const ref of refs){const value=String(ref);if(!knownPageIds.has(value))errors.push(`${key} ${item.id||'(unnamed)'} references ${value}, which is not a valid pageId in this source pageLedger. Use page_1..page_N; do not use printed labels or bare page numbers.`);}
         }
       }
-      for(const o of v11Arrays(d.sourceOccurrences)){const page=String(o.pageId??o.pageNumber??o.page??'');if(page&&!knownPageIds.has(page))errors.push(`sourceOccurrence ${o.id||'(unnamed)'} references ${page}, which is not a valid pageId in this source pageLedger.`);}
+      for(const o of v11Arrays(d.sourceOccurrences)){const page=String(o.pageId??o.pageNumber??o.page??'');if(!page)warnings.push(`sourceOccurrence ${o.id||'(unnamed)'} is missing pageId.`);else if(!knownPageIds.has(page))errors.push(`sourceOccurrence ${o.id||'(unnamed)'} references ${page}, which is not a valid pageId in this source pageLedger.`);}
+      if(d.canonicalMatchCandidates!==undefined&&!Array.isArray(d.canonicalMatchCandidates))errors.push('canonicalMatchCandidates must be an array when present.');
       // Image occurrence contract: sourceId/imageId/pageId are mandatory; entityId is optional but validated when supplied.
       const incomingImageIds=new Set(v11Arrays(d.images).map(x=>String(x?.id||x?.imageId||'')).filter(Boolean));const canonicalImageIds=new Set(v11Arrays(v11KB.images).map(x=>String(x?.id||'')));const incomingEntityIds=new Set([...all.map(x=>String(x.e.id||x.e[`${x.type}Id`]||'')),...Object.values(existingIds).flatMap(x=>[...x])].filter(Boolean));const imageOccurrenceIds=new Set();for(const o of v11Arrays(d.imageOccurrences)){const label=`imageOccurrence ${o?.id||'(unnamed)'}`;if(!o||typeof o!=='object'||Array.isArray(o)){errors.push(`${label} must be an object.`);continue;}if(!o.id)errors.push(`${label} requires a stable ID.`);else if(imageOccurrenceIds.has(String(o.id)))errors.push(`Duplicate incoming imageOccurrence ID ${o.id}.`);else imageOccurrenceIds.add(String(o.id));if(!o.sourceId||String(o.sourceId)!==sourceId)errors.push(`${label} must have sourceId matching this import source (${sourceId}).`);if(!o.imageId)errors.push(`${label} requires imageId.`);else if(!incomingImageIds.has(String(o.imageId))&&!canonicalImageIds.has(String(o.imageId)))errors.push(`${label} references unknown imageId ${o.imageId}.`);const page=String(o.pageId??'');if(!page)errors.push(`${label} requires pageId.`);else if(!knownPageIds.has(page))errors.push(`${label} references ${page}, which is not a valid pageId in this source pageLedger.`);if(o.entityId&&!incomingEntityIds.has(String(o.entityId)))errors.push(`${label} references unknown entityId ${o.entityId}.`);const prior=v11Arrays(v11KB.imageOccurrences).find(x=>String(x?.id||'')===String(o.id||''));if(prior&&(String(prior.sourceId||'')!==String(o.sourceId||'')||String(prior.imageId||'')!==String(o.imageId||'')||String(prior.pageId||'')!==String(o.pageId||'')))errors.push(`${label} collides with an existing occurrence ID carrying different provenance.`);}
+      for(const o of v11Arrays(d.sourceOccurrences)){if(o?.entityId&&!incomingEntityIds.has(String(o.entityId)))warnings.push(`sourceOccurrence ${o.id||'(unnamed)'} references unknown entityId ${o.entityId}.`);}
       const knownAny=new Set([...Object.values(existingIds).flatMap(x=>[...x]),...all.map(x=>String(x.e.id||x.e[`${x.type}Id`]||''))]);for(const rel of v11Arrays(d.relationships)){if(!rel.id)errors.push('Each relationship requires a stable ID.');if(rel.fromId&&!knownAny.has(String(rel.fromId)))warnings.push(`Relationship ${rel.id||'(unnamed)'} has missing fromId ${rel.fromId}.`);if(rel.toId&&!knownAny.has(String(rel.toId)))warnings.push(`Relationship ${rel.id||'(unnamed)'} has missing toId ${rel.toId}.`);}
       for(const [kind,items] of [['sourceOccurrences',d.sourceOccurrences],['imageOccurrences',d.imageOccurrences]])for(const o of v11Arrays(items)){if(!o.id)errors.push(`${kind} entry requires a stable ID.`);if(!o.sourceId&&!sourceId)warnings.push(`${kind} entry has no sourceId.`);if(!o.entityId&&!o.imageId)warnings.push(`${kind} entry has no entityId/imageId.`);}
       return {errors,warnings,counts,pageCoverage,sourceId,all};}
@@ -9454,7 +9457,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         report.warnings.push('Legacy image records detected: V20.7 Prompt 1 image contract not declared. Re-extract or migrate image metadata before relying on semantic keyword routing.');
       }
       const preview=v11PreviewMerge(d,report);v11Pending={data:d,report,preview};preview.sourceData=d;v11LastReport=report;v11ShowReport({...report,preview});document.getElementById('v11-merge-btn').disabled=report.errors.length>0||!report.pageCoverage?.complete;}
-    function v11ShowReport(r){const s=document.getElementById('v11-validation-summary'),d=document.getElementById('v11-validation-details');if(!s||!d)return;s.innerHTML=r.errors?.length?`<span style="color:#fda4af;font-weight:800">Blocked: ${r.errors.length} structural error(s)</span>`:`<span style="color:${r.pageCoverage?.complete?'#6ee7b7':'#fbbf24'};font-weight:800">${r.pageCoverage?.complete?'Structure valid · page coverage complete':'Structure valid · coverage not certified'}</span>`;let h='';for(const e of r.errors||[])h+=`<div class="v11-row" style="color:#fda4af">✕ ${escapeHTML(e)}</div>`;for(const w of r.warnings||[])h+=`<div class="v11-row" style="color:#fbbf24">⚠ ${escapeHTML(w)}</div>`;if(r.pageCoverage)h+=`<div class="v11-row">Physical PDF pages: ${r.pageCoverage.ledgerCount}/${r.pageCoverage.pageCount||'?'} ledger rows · Missing: ${r.pageCoverage.missing.join(', ')||'none'} · Invalid: ${r.pageCoverage.invalidPageRows?.length||0} · Duplicates: ${r.pageCoverage.duplicatePageNumbers?.join(', ')||'none'} · Non-complete: ${r.pageCoverage.badPages.length}</div>`;if(r.counts)h+=`<div class="v11-row">${Object.entries(r.counts).map(([k,v])=>`${escapeHTML(k)}: <b>${v}</b>`).join(' · ')}</div>`;const srcD=r.preview?.sourceData||v11Pending?.data||{};const nvCount=v11Arrays(srcD.facts).filter(f=>String(f?.externalVerification?.status||'').toUpperCase()==='NOT_VERIFIED').length;const da=srcD.dedupeAudit;if(da&&(da.conflictsResolvedInAI!=null||da.conflictsEmittedInJson!=null)||nvCount>0){h+=`<div class="v11-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${da&&(da.conflictsResolvedInAI!=null||da.conflictsEmittedInJson!=null)?`<span class="pill-mini" style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);color:#6ee7b7;">V2.1 Zero-Conflict · AI resolved: ${escapeHTML(String(da.conflictsResolvedInAI??0))} · emitted: ${escapeHTML(String(da.conflictsEmittedInJson??0))}</span>`:''}${nvCount>0?`<span class="pill-mini" style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.45);color:#fde68a;">NOT_VERIFIED: ${nvCount} fact(s) (non-blocking badge)</span>`:''}${v11Arrays(srcD.traps).length>0&&v11Arrays(srcD.conflicts).length===0?`<span class="pill-mini" style="background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.45);color:#fda4af;">Traps ready: ${v11Arrays(srcD.traps).length} (conflicts: 0)</span>`:''}</div>`;}if(r.pageCoverage&&!r.pageCoverage.complete)h+=`<div class="v11-row" style="border:1px solid var(--c-amber-border);border-radius:10px;padding:10px;color:#fbbf24"><b>QUARANTINED — MERGE DISABLED</b><br>This source remains an uncommitted preview because one or more pages are not certified complete. Fix the extraction and revalidate. No canonical records have been changed.</div>`;if(r.preview){const p=r.preview.summary;h+=`<div class="v11-row"><b>Merge preview</b><br>New: ${p.inserted} · Exact duplicates: ${p.exactDuplicates} · Semantic candidates: ${p.semanticCandidates} · Conflicts for inspection: ${p.conflicts}<br><span style="color:var(--text-muted)">Expand a conflict to inspect its linked statements, source pages and suggested classification. Opening an inspector makes no changes.</span></div>`;for(const c of r.preview.candidates.filter(x=>x.type==='conflict'))h+=v11ConflictInspectorHTML(c,r.preview.sourceData||v11Pending?.data);}d.innerHTML=h;}
+    function v11ShowReport(r){const s=document.getElementById('v11-validation-summary'),d=document.getElementById('v11-validation-details');if(!s||!d)return;s.innerHTML=r.errors?.length?`<span style="color:#fda4af;font-weight:800">Blocked: ${r.errors.length} structural error(s)</span>`:`<span style="color:${r.pageCoverage?.complete?'#6ee7b7':'#fbbf24'};font-weight:800">${r.pageCoverage?.complete?'Structure valid · page coverage complete':'Structure valid · coverage not certified'}</span>`;let h='';for(const e of r.errors||[])h+=`<div class="v11-row" style="color:#fda4af">✕ ${escapeHTML(e)}</div>`;for(const w of r.warnings||[])h+=`<div class="v11-row" style="color:#fbbf24">⚠ ${escapeHTML(w)}</div>`;if(r.pageCoverage)h+=`<div class="v11-row">Physical PDF pages: ${r.pageCoverage.ledgerCount}/${r.pageCoverage.pageCount||'?'} ledger rows · Missing: ${r.pageCoverage.missing.join(', ')||'none'} · Invalid: ${r.pageCoverage.invalidPageRows?.length||0} · Duplicates: ${r.pageCoverage.duplicatePageNumbers?.join(', ')||'none'} · Non-complete: ${r.pageCoverage.badPages.length}</div>`;if(r.counts)h+=`<div class="v11-row">${Object.entries(r.counts).map(([k,v])=>`${escapeHTML(k)}: <b>${v}</b>`).join(' · ')}</div>`;const srcD=r.preview?.sourceData||v11Pending?.data||{};const nvCount=v11Arrays(srcD.facts).filter(f=>String(f?.externalVerification?.status||'').toUpperCase()==='NOT_VERIFIED').length;const da=srcD.dedupeAudit;if(da&&(da.conflictsResolvedInAI!=null||da.conflictsEmittedInJson!=null||da.conflictsFlagged!=null)||nvCount>0){h+=`<div class="v11-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${da&&(da.conflictsResolvedInAI!=null||da.conflictsEmittedInJson!=null)?`<span class="pill-mini" style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);color:#6ee7b7;">V2.1 Zero-Conflict · AI resolved: ${escapeHTML(String(da.conflictsResolvedInAI??0))} · emitted: ${escapeHTML(String(da.conflictsEmittedInJson??0))}</span>`:da&&da.conflictsFlagged!=null?`<span class="pill-mini" style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.45);color:#fde68a;">V2.0 Audit · conflicts flagged: ${escapeHTML(String(da.conflictsFlagged))}</span>`:''}${nvCount>0?`<span class="pill-mini" style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.45);color:#fde68a;">NOT_VERIFIED: ${nvCount} fact(s) (non-blocking badge)</span>`:''}${v11Arrays(srcD.traps).length>0&&v11Arrays(srcD.conflicts).length===0?`<span class="pill-mini" style="background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.45);color:#fda4af;">Traps ready: ${v11Arrays(srcD.traps).length} (conflicts: 0)</span>`:''}</div>`;}if(r.pageCoverage&&!r.pageCoverage.complete)h+=`<div class="v11-row" style="border:1px solid var(--c-amber-border);border-radius:10px;padding:10px;color:#fbbf24"><b>QUARANTINED — MERGE DISABLED</b><br>This source remains an uncommitted preview because one or more pages are not certified complete. Fix the extraction and revalidate. No canonical records have been changed.</div>`;if(r.preview){const p=r.preview.summary;h+=`<div class="v11-row"><b>Merge preview</b><br>New: ${p.inserted} · Exact duplicates: ${p.exactDuplicates} · Semantic candidates: ${p.semanticCandidates} · Conflicts for inspection: ${p.conflicts}<br><span style="color:var(--text-muted)">Expand a conflict to inspect its linked statements, source pages and suggested classification. Opening an inspector makes no changes.</span></div>`;for(const c of r.preview.candidates.filter(x=>x.type==='conflict'))h+=v11ConflictInspectorHTML(c,r.preview.sourceData||v11Pending?.data);}d.innerHTML=h;}
     let v21612ImportGateOpen=false;
     async function v11CommitImportCore(){if(!v21612ImportGateOpen)throw new Error('PWC_KB_IMPORT_APPROVAL_GATE_REQUIRED');if(!v11Pending)return showToast('Validate an import first.');const {data:d,report:r,preview:p}=v11Pending;if(r.errors.length)return showToast('Import blocked: fix structural errors first.');if(!r.pageCoverage?.complete){showToast('Import quarantined: page coverage is not certified. Complete or explicitly account for every page before merging.');return;}
       const sourceId=r.sourceId;let payloadFingerprint;try{payloadFingerprint=await v11Sha256(v11CanonicalJSON(d));}catch(e){showToast(e.message);return;}
@@ -9495,8 +9498,9 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         const mappedId=remapToExisting.get(String(incomingId))||incomingId;
         let target=v11KB.facts.find(old=>old.id===mappedId)||v11KB.facts.find(old=>v11CanonicalFactMatch(f,old)?.kind==='EXACT_DUPLICATE');
         if(!target && Array.isArray(f.canonicalMatchCandidates)){
-          const sameCand=f.canonicalMatchCandidates.find(m=>m&&String(m.verdict||m.matchType||'').toUpperCase()==='SAME_FACT'&&m.canonicalId);
-          if(sameCand) target=v11KB.facts.find(old=>String(old.id)===String(sameCand.canonicalId));
+          const sameCand=f.canonicalMatchCandidates.find(m=>m&&String(m.verdict||m.matchType||'').toUpperCase()==='SAME_FACT'&&(m.canonicalId||m.matchedCanonicalId));
+          const candId=sameCand?(sameCand.canonicalId||sameCand.matchedCanonicalId):null;
+          if(candId) target=v11KB.facts.find(old=>String(old.id)===String(candId));
         }
         if(!target)continue;
         const pages=v11Union(f.sourcePageIds,[f.sourcePageId||f.pageNumber]);
@@ -9507,6 +9511,31 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         if(inTagIds.length){ target.sourceTagIds=v11Union(target.sourceTagIds,inTagIds); target.imgIds=v11Union(target.imgIds,inTagIds); }
         if(f.sourceTagId){ target.sourceTagIds=v11Union(target.sourceTagIds,[f.sourceTagId]); target.imgIds=v11Union(target.imgIds,[f.sourceTagId]); }
         for(const pg of pages){const occ=v11Occurrence(sourceId,target.id,pg);if(v11LinkOccurrence(target,occ))added.sourceOccurrences++;}
+      }
+      // Top-level Prompt 2 canonicalMatchCandidates[] (supports both canonicalId and matchedCanonicalId).
+      for(const cand of v11Arrays(d.canonicalMatchCandidates)){
+        if(!cand||typeof cand!=='object')continue;
+        const verdict=String(cand.verdict||cand.matchType||'').toUpperCase();
+        const candId=cand.canonicalId||cand.matchedCanonicalId;
+        if(!candId)continue;
+        const target=v11KB.facts.find(old=>String(old.id)===String(candId));
+        if(!target)continue;
+        const pages=v11Union(cand.sourcePageIds,cand.pageId?[cand.pageId]:[]);
+        if(pages.length){
+          target.sourcePageIds=v11Union(target.sourcePageIds,pages);
+          for(const pg of pages){const occ=v11Occurrence(sourceId,target.id,pg);if(v11LinkOccurrence(target,occ))added.sourceOccurrences++;}
+        }
+        const inImgIds=v11Union(v11Union(cand.newImageIds,cand.imageIds),cand.linkedImageIds);
+        const inTagIds=v11Union(cand.newImageTagIds,cand.sourceTagIds);
+        if(inImgIds.length){ target.imageIds=v11Union(target.imageIds,inImgIds); target.linkedImageIds=v11Union(target.linkedImageIds,inImgIds); }
+        if(inTagIds.length){ target.sourceTagIds=v11Union(target.sourceTagIds,inTagIds); target.imgIds=v11Union(target.imgIds,inTagIds); }
+        if(verdict==='NEW_NUANCE'&&cand.nuanceNote){
+          const note=String(cand.nuanceNote).trim();
+          if(note){
+            if(!Array.isArray(target.nuanceNotes))target.nuanceNotes=[];
+            if(!target.nuanceNotes.some(n=>String(n.note||n)===note))target.nuanceNotes.push({sourceId,pageId:cand.pageId||null,note,addedAt:new Date().toISOString()});
+          }
+        }
       }
       const findCanonicalEntity=(eid)=>['facts','knowledgeUnits','classifications','traps','bridges','images','puzzles'].map(k=>v11Arrays(v11KB[k]).find(x=>String(x?.id||'')===String(eid))).find(Boolean)||null;
       for(const o of v11Arrays(d.sourceOccurrences)){
@@ -9916,6 +9945,10 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       const item=v11KB.reviewQueue.find(x=>String(x.reviewId||x.id)===String(id));
       const conflictRow=v11KB.conflicts.find(x=>String(x.reviewId||x.id)===String(id));
       if(!item&&!conflictRow)return showToast('Conflict record not found.');
+      if(!Array.isArray(v11KB.rollbackCheckpoints))v11KB.rollbackCheckpoints=[];
+      const cpSnapshot=JSON.parse(JSON.stringify(v11KB));delete cpSnapshot.rollbackCheckpoints;
+      const cp={checkpointId:v11StableId('CHECKPOINT','INLINE_CONFLICT',String(id)+'|'+Date.now()),action:'INLINE_CONFLICT_RESOLUTION',reviewId:String(id),status:'AVAILABLE',createdAt:new Date().toISOString(),store:cpSnapshot};
+      const checkpointsBefore=v11KB.rollbackCheckpoints.slice();
       const resolvedBy=v11GetConflictHumanId();
       const resolvedAt=new Date().toISOString();
       const qFlag=!!quarantined;
@@ -9938,10 +9971,11 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         if(linkedIds.includes(String(f.id))){
           if(f.originalSourceText===undefined)f.originalSourceText=f.statement??f.content??f.sourceText??'';
           f.conflictStatus=status;
-          if(qFlag)f.quarantined=true;
+          f.quarantined=qFlag;
         }
       }
-      try{v11SaveStore();}catch(e){showToast('Could not persist conflict resolution: '+String(e?.message||e));return;}
+      v11KB.rollbackCheckpoints.push(cp);if(v11KB.rollbackCheckpoints.length>20)v11KB.rollbackCheckpoints.shift();
+      try{v11SaveStore();}catch(e){v11KB=JSON.parse(JSON.stringify(cpSnapshot));v11KB.rollbackCheckpoints=checkpointsBefore;showToast('Could not persist conflict resolution: '+String(e?.message||e));return;}
       v11RenderKB();
       showToast(`Saved ${status} by ${resolvedBy}.`);
     }
@@ -13050,7 +13084,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const resV2 = root.INICET_PROMPTS_MANIFEST.parseStructuredTextToPuzzleV2(raw, { defaultPriority: 'B' });
       const parsedV2 = (resV2?.pieces || []).map((pc, idx) => ({
         ...pc,
-        id: `pc_${Date.now()}_${idx}`,
+        id: pc.id || `pc_${Date.now()}_${idx}`,
         patchRecorded: false
       }));
       const existingSet = new Set(p.pieces.map(x => String(x.fact || '').trim().toLowerCase()));
@@ -13126,7 +13160,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     (typeof renderTaxonomyTree === 'function' ? renderTaxonomyTree : root.renderTaxonomyTree)?.();
     (typeof renderActivePuzzle === 'function' ? renderActivePuzzle : root.renderActivePuzzle)?.();
     renderFsrsQueue();
-    if (status) status.innerHTML = `<span style="color:#6ee7b7;font-weight:800;">✓ Added ${added.length} new piece(s) to "${p.subtopic}" (${parsed.length - added.length} exact duplicate(s) skipped).</span>`;
+    if (status) status.innerHTML = `<span style="color:#6ee7b7;font-weight:800;">✓ Added ${added.length} new piece(s) to "${escapeHTML(p.subtopic)}" (${parsed.length - added.length} exact duplicate(s) skipped).</span>`;
     (typeof showToast === 'function' ? showToast : root.showToast)?.(`Added ${added.length} piece(s) to Puzzle Builder!`);
   }
 
@@ -13622,7 +13656,16 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     root.INICET_PROMPTS_MANIFEST = Object.assign({}, basePM, {
       PROMPT_1_TEXT: V21_P1_TEXT,
       PROMPT_2_TEXT: V21_P2_TEXT,
+      PROMPT_STRUCTURED_TEXT: V21_STRUCT_TEXT,
       STRUCTURED_TEXT_PROMPT: V21_STRUCT_TEXT,
+      getPrompt: (kind) => {
+        const k = String(kind || '').trim().toLowerCase();
+        if (k === 'p1' || k === 'prompt1' || k === '1') return V21_P1_TEXT;
+        if (k === 'p2' || k === 'prompt2' || k === '2') return V21_P2_TEXT;
+        if (k === 'structured' || k === 'addon' || k === 'text') return V21_STRUCT_TEXT;
+        if (typeof basePM.getPrompt === 'function') return basePM.getPrompt(kind);
+        return '';
+      },
       copyPrompt: (kind) => {
         if (kind === 'p1') return copyStr(V21_P1_TEXT, 'Prompt 1 (V2.1 Zero-Conflict)');
         if (kind === 'p2') return copyStr(V21_P2_TEXT, 'Prompt 2 (V2.1 Zero-Conflict)');
