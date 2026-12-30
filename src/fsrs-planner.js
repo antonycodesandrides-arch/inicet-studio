@@ -158,9 +158,84 @@
     renderDashboard();
   }
 
+  let sprintAudioEl = null;
+  let sprintAudioUrl = null;
+  let sprintTimeGuard = null;
+
+  function stopSprintClip() {
+    if (sprintAudioEl) {
+      if (sprintTimeGuard) {
+        sprintAudioEl.removeEventListener('timeupdate', sprintTimeGuard);
+        sprintTimeGuard = null;
+      }
+      try { sprintAudioEl.pause(); } catch {}
+    }
+    if (sprintAudioUrl) {
+      try { URL.revokeObjectURL(sprintAudioUrl); } catch {}
+      sprintAudioUrl = null;
+    }
+  }
+
+  async function playSprintClip() {
+    const item = sprintQueue[sprintIdx];
+    if (!item) return;
+    const pc = item.piece || {};
+    const loadAudio = typeof root.loadBlob === 'function' ? root.loadBlob : root.INICET_PIG_LOAD_AUDIO;
+    if (typeof loadAudio !== 'function') {
+      root.showToast?.('Audio loader unavailable.');
+      return;
+    }
+    stopSprintClip();
+    try {
+      const key = `${item.puzzleId}__primary_audio`;
+      const blob = await loadAudio(key);
+      if (!blob) {
+        root.showToast?.('No primary audio recorded for this subtopic yet.');
+        return;
+      }
+      if (!sprintAudioEl) {
+        sprintAudioEl = root.document?.getElementById('fsrs-sprint-audio') || root.document.createElement('audio');
+        sprintAudioEl.id = 'fsrs-sprint-audio';
+        sprintAudioEl.style.display = 'none';
+        root.document.body?.appendChild(sprintAudioEl);
+      }
+      sprintAudioUrl = URL.createObjectURL(blob);
+      sprintAudioEl.src = sprintAudioUrl;
+      const startSec = typeof pc.primaryStartSec === 'number' && Number.isFinite(pc.primaryStartSec) ? Math.max(0, pc.primaryStartSec) : null;
+      const endSec = typeof pc.primaryEndSec === 'number' && Number.isFinite(pc.primaryEndSec) ? pc.primaryEndSec : null;
+      const hasSegment = startSec !== null && endSec !== null && endSec > startSec;
+      const begin = () => {
+        if (hasSegment) {
+          try { sprintAudioEl.currentTime = startSec; } catch {}
+          sprintTimeGuard = () => {
+            if (sprintAudioEl.currentTime >= endSec) {
+              try { sprintAudioEl.pause(); } catch {}
+              sprintAudioEl.removeEventListener('timeupdate', sprintTimeGuard);
+              sprintTimeGuard = null;
+            }
+          };
+          sprintAudioEl.addEventListener('timeupdate', sprintTimeGuard);
+        } else if (startSec !== null) {
+          try { sprintAudioEl.currentTime = startSec; } catch {}
+        }
+        sprintAudioEl.play?.().catch(() => {});
+      };
+      if (sprintAudioEl.readyState >= 1) begin();
+      else sprintAudioEl.addEventListener('loadedmetadata', begin, { once: true });
+      if (typeof root.showToast === 'function') {
+        root.showToast(hasSegment
+          ? `▶ Playing piece clip (${Math.floor(startSec)}s–${Math.ceil(endSec)}s)`
+          : '▶ Playing full primary recording (no piece timestamp).');
+      }
+    } catch (e) {
+      root.showToast?.('Could not play recording: ' + (e?.message || e));
+    }
+  }
+
   function renderSprintCard() {
     const host = root.document?.getElementById('weak-sprint-stage');
     if (!host) return;
+    stopSprintClip();
     if (!sprintQueue.length) {
       const puzzlesList = root.INICET_READER_GET_PUZZLES ? root.INICET_READER_GET_PUZZLES() : [];
       const avail = getWeakPieces(puzzlesList).length;
@@ -175,6 +250,8 @@
     }
     const cur = sprintQueue[sprintIdx];
     const pc = cur.piece;
+    const hasSeg = typeof pc.primaryStartSec === 'number' && typeof pc.primaryEndSec === 'number' && pc.primaryEndSec > pc.primaryStartSec;
+    const segLabel = hasSeg ? ` (${Math.floor(pc.primaryStartSec)}s–${Math.ceil(pc.primaryEndSec)}s)` : '';
     host.innerHTML = `<div class="card" style="background:#090e1a;border-color:var(--c-cyan-border);gap:9px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <span style="font-size:10.5px;font-weight:800;color:#67e8f9;">${esc(cur.subject)} ▸ ${esc(cur.subtopic)}</span>
@@ -185,6 +262,9 @@
         ? `<div style="padding:10px;border-radius:9px;background:rgba(15,23,42,0.95);border-left:3px solid #10b981;font-size:12.5px;color:#e2e8f0;line-height:1.5;">
              <div><b style="color:#6ee7b7;">Answer:</b> ${esc(pc.fact)}</div>
              ${pc.patchScript && pc.patchScript !== pc.fact ? `<div style="margin-top:5px;color:#cbd5e1;font-size:11.5px;">${esc(pc.patchScript)}</div>` : ''}
+             <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+               <button type="button" class="btn btn-soft-cyan" style="min-height:28px;font-size:11px;padding:0 10px;" onclick="INICET_FSRS_PLANNER.playSprintClip()">▶ Play Recording${segLabel}</button>
+             </div>
            </div>
            <div style="display:flex;gap:6px;flex-wrap:wrap;">
              <button type="button" class="btn btn-soft-rose" style="flex:1;" onclick="INICET_FSRS_PLANNER.gradeSprintPiece(1)">1 · Again</button>
@@ -319,6 +399,8 @@
     startWeakSprint,
     startRedZoneSession,
     revealSprintAnswer,
+    playSprintClip,
+    stopSprintClip,
     gradeSprintPiece,
     renderSprintCard,
     renderDashboard

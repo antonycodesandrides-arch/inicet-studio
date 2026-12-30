@@ -816,6 +816,77 @@ STRICT RULES
     return { ok: false, method: 'manual', text, length: text.length };
   }
 
+  function auditPromptAlignment(kind, text) {
+    const s = String(text || '');
+    let checks;
+    if (kind === 'structured') {
+      checks = [
+        ['US Spelling', /Orthopedics|Pediatrics/i.test(s)],
+        ['Exam Archetypes', /ARCH:/.test(s)],
+        ['Buzzwords', /BUZZ:/.test(s)],
+        ['Trap + VS', /TRAP:/.test(s) && /VS:/.test(s)],
+        ['Zero-PDF Rule', /SELF-CONTAINED ZERO-PDF RULE/.test(s)],
+        ['Pre-Emit Self-Audit', /PRE-EMIT SELF-AUDIT/.test(s)]
+      ];
+    } else if (kind === 'verdict') {
+      checks = [
+        ['V2.1 Verdict Scope', /SEMANTIC DUPLICATE/.test(s) && /V2\.1/.test(s)],
+        ['4-Way Verdicts', /SAME_FACT/.test(s) && /NEW_NUANCE/.test(s) && /GENUINE_CONTRADICTION/.test(s) && /REJECT_NOISE/.test(s)],
+        ['US Spelling', /Orthopedics/.test(s) && /Pediatrics/.test(s)],
+        ['Provenance Lock', /originalSourceText/.test(s)],
+        ['Relationship Remap', /relationships\[\]/.test(s) && /canonicalId/.test(s)],
+        ['Pre-Emit Self-Audit', /PRE-EMIT SELF-AUDIT/.test(s)]
+      ];
+    } else if (kind === 'p1_text' || kind === 'p2_text') {
+      checks = [
+        ['V2.1 Zero-Conflict', /V2\.1/.test(s) && /"conflicts": \[\]/.test(s)],
+        ['Hold JSON for Part B', /HOLD JSON EMISSION/.test(s) && /ONE single combined UTF-8 JSON/i.test(s)],
+        ['Stage 1 Gate', /STAGE 1 GATE|Stage 1 Gate/.test(s)],
+        ['US Spelling', /Orthopedics/.test(s) && /Pediatrics/.test(s)],
+        ['MutantSpec Lock', /mutantSpec/.test(s) && /It is false that:/.test(s)],
+        ['Exam Archetypes', /examArchetype/.test(s)],
+        ['Buzzwords', /"buzzwords"/.test(s)],
+        ['Zero-PDF Rule', /SELF-CONTAINED ZERO-PDF RULE/.test(s)],
+        ['Within-PDF Dedupe', /WITHIN-PDF SEMANTIC DEDUPE LOCK/.test(s)]
+      ];
+      if (kind === 'p2_text') {
+        checks.push(['Manifest Lock', /MANIFEST LOCK/.test(s)]);
+        checks.push(['4-Way Routing', /4-WAY ROUTING/.test(s) && /knownFactSummaries/.test(s)]);
+      }
+    } else if (kind === 'p1_image' || kind === 'p2_image') {
+      checks = [
+        ['V20.7 Contract', /20\.7\.0/.test(s)],
+        ['Single Combined JSON', /ONE SINGLE COMBINED UTF-8 JSON/i.test(s)],
+        ['5-Check Handshake', /5-CHECK ADAPTIVE VISUAL HANDSHAKE/.test(s)],
+        ['Spatial + Table Anchor', /spatialAnchor/.test(s) && /table row header/i.test(s)],
+        ['Q4 Drawing Blueprint', /textQ4DrawBlueprint/.test(s) && /imageQ4DrawBlueprint/.test(s)],
+        ['Multi-Modality + Adaptive', /MULTI-MODALITY/.test(s) && /ADAPTIVE WEIGHTING/.test(s)],
+        ['Center-Image Rule', /CENTER-IMAGE ANCHOR RULE/.test(s)],
+        ['75-85% Text-Only', /needsImage/.test(s) && /75-85%/.test(s)],
+        ['14.5 MB PDF Rule', /14\.5 MB/.test(s)],
+        ['Validator Locks + Parity', /FIRST-TRY VALIDATOR LOCKS/.test(s) && /ALL 10 arrays/.test(s) && /ZERO-SKIP IMAGE PARITY LOCK/.test(s)],
+        ['Pre-Emit Self-Audit', /PRE-EMIT SELF-AUDIT/.test(s)]
+      ];
+    } else {
+      checks = [
+        ['V2.1 + V20.7', /V2\.1/.test(s) && /20\.7\.0/.test(s)],
+        ['Validator Locks', /FIRST-TRY VALIDATOR LOCKS/.test(s)],
+        ['Pre-Emit Self-Audit', /PRE-EMIT SELF-AUDIT/.test(s)],
+        ['10-Array IDs', /ALL 10 arrays/.test(s)],
+        ['Image Parity Lock', /ZERO-SKIP IMAGE PARITY LOCK/.test(s)],
+        ['5-Check Handshake', /5-CHECK ADAPTIVE VISUAL HANDSHAKE/.test(s) && /spatialAnchor/.test(s)],
+        ['Q4 Drawing Blueprint', /textQ4DrawBlueprint/.test(s) && /imageQ4DrawBlueprint/.test(s)],
+        ['Center-Image Rule', /CENTER-IMAGE ANCHOR RULE/.test(s)],
+        ['75-85% Text-Only', /needsImage/.test(s) && /75-85%/.test(s)],
+        ['14.5 MB PDF Rule', /14\.5 MB/.test(s)],
+        ['Buzzwords', /"buzzwords"/.test(s)],
+        ['Zero-PDF Rule', /SELF-CONTAINED ZERO-PDF RULE/.test(s)]
+      ];
+    }
+    const failed = checks.filter(([, ok]) => !ok).map(([name]) => name);
+    return { ok: failed.length === 0, passed: checks.length - failed.length, total: checks.length, failed };
+  }
+
   root.INICET_PROMPTS_MANIFEST = Object.freeze({
     version: VERSION,
     MANIFEST_SCHEMA,
@@ -829,6 +900,7 @@ STRICT RULES
     buildSubjectSchemaManifest,
     downloadSubjectSchemaManifest,
     parseStructuredTextToPuzzleV2,
+    auditPromptAlignment,
     getPrompt,
     copyPrompt
   });

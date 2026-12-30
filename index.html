@@ -68,6 +68,9 @@
     .piece-img-chip .chip-del { background: rgba(244,63,94,.18); color: #fda4af; border: 1px solid rgba(244,63,94,.4); border-radius: 4px; width: 18px; height: 18px; line-height: 1; padding: 0; cursor: pointer; font-weight: 900; }
     .quarantine-drawer { margin: 8px 0; padding: 9px 11px; border-radius: 10px; border: 1px solid rgba(245,158,11,.45); background: rgba(245,158,11,.08); }
     .mutant-drill-card { margin: 8px 0; padding: 11px; border-radius: 10px; border: 1px solid rgba(244,63,94,.5); background: rgba(15,23,42,.92); display: grid; gap: 8px; }
+    .kw-hl-mark { background: #fde047; color: #0f172a; padding: 0 4px; border-radius: 4px; font-weight: 800; box-shadow: 0 0 0 1px rgba(250,204,21,.65); }
+    .kw-hl-word { display: inline-block; padding: 2px 5px; margin: 2px 1px; border-radius: 5px; border: 1px solid rgba(148,163,184,.28); background: rgba(15,23,42,.7); color: #f8fafc; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    .kw-hl-word.active { background: #fde047; color: #0f172a; border-color: #eab308; font-weight: 900; }
     .brand-badge { position:relative; display:inline-flex; align-items:center; gap:4px; padding:5px 10px; border:1px solid rgba(255,255,255,.24); border-radius:10px; background:linear-gradient(120deg,#fbbf24 0%,#f59e0b 38%,#22d3ee 100%); color:#07111f; font-size:11px; line-height:1; font-weight:950; letter-spacing:.045em; text-shadow:0 1px 0 rgba(255,255,255,.24); box-shadow:0 3px 12px rgba(34,211,238,.16), inset 0 1px 0 rgba(255,255,255,.38); white-space:nowrap; }
     .brand-badge .brand-year { display:inline-flex; align-items:center; justify-content:center; min-width:19px; padding:3px 4px; border-radius:6px; background:rgba(7,17,31,.88); color:#f8fafc; font-size:10px; font-weight:950; letter-spacing:.02em; box-shadow:inset 0 1px 2px rgba(0,0,0,.3); }
     .brand-title { font-size: 13px; font-weight: 800; color: #fff; white-space: nowrap; }
@@ -1533,7 +1536,6 @@
       </div>
       <button type="button" id="study-mode-pill" class="mode-pill" onclick="openStartupModeModal()" title="Switch Concentrated or Sloppy Mode">🎯 Concentrated</button>
       <button type="button" id="pace-status-pill" class="pace-pill" onclick="switchStudioTab('revision')" title="Open Pace &amp; Goal Calculator">⚡ Pace: --</button>
-      <button type="button" id="zero-api-pill" class="api-pill ready" onclick="INICET_FLOW.openHitlPrompt()" title="No API key needed — uses external Gemini copy-paste prompts only">🔒 Zero-API · External AI</button>
       </div>
     <div class="header-right">
       <button type="button" class="btn btn-soft-cyan" onclick="switchStudioTab('settings')" title="Open Settings, Daily Hours, Auto-Clock & Backup">⚙️ Settings</button>
@@ -2070,7 +2072,10 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             <div class="wf-lock-notice">Complete or skip Step 4 to unlock Puzzle Building.</div>
             <div class="wf-step-body">
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="btn btn-indigo" id="wf-build-puzzles-btn" onclick="(async()=>{const r=await v11BuildPuzzleCandidates();if(r?.status==='BLOCKED_ADAPTER_APPROVAL')return;INICET_FLOW.syncCandidatesToPuzzles();window.INICET_WORKFLOW_TRACKS?.markStepDone(5, 'Puzzles synced from KB');})()" title="Builds puzzle candidates from validated KB and sends new ones to 3. Puzzle (never overwrites existing puzzles, patches, or FSRS history)">🧩 Build Puzzles from KB</button>
+                <select id="wf-build-subject-scope" class="form-control" style="width:auto;min-width:170px;min-height:36px;margin:0;" title="Choose which subject to build puzzles for (defaults to latest merged / active subject)">
+                  <option value="ALL">All Subjects</option>
+                </select>
+                <button type="button" class="btn btn-indigo" id="wf-build-puzzles-btn" onclick="(async()=>{const scope=document.getElementById('wf-build-subject-scope')?.value||'ALL';const r=await v11BuildPuzzleCandidates(scope);if(r?.status==='BLOCKED_ADAPTER_APPROVAL')return;INICET_FLOW.syncCandidatesToPuzzles(scope);window.INICET_WORKFLOW_TRACKS?.markStepDone(5, 'Puzzles synced from KB');})()" title="Builds puzzle candidates from validated KB and sends new ones to 3. Puzzle (never overwrites existing puzzles, patches, or FSRS history)">🧩 Build Puzzles from KB</button>
                 <button type="button" class="btn" id="wf-skip-step5" onclick="window.INICET_WORKFLOW_TRACKS?.skipStep(5, 'Puzzles already built')">⏭ Skip (Already Built)</button>
               </div>
               <div id="v11-build-output" class="card-sub"></div>
@@ -2624,8 +2629,6 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <span id="recall-rec-status" class="pill-mini pill-empty">Ready</span>
-              <span id="badge-self-score" class="pill-mini pill-patch">Self: --</span>
-              <button type="button" id="btn-toggle-ibq-captions" class="btn" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.toggleIbqCaptions()" title="Blur/show image captions during blind IBQ recall">🙈 Hide Captions</button>
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -3104,6 +3107,12 @@ SUBTOPIC: Foramen of Winslow | SUBJECT: Anatomy | TOPIC: Peritoneal Cavity | STA
     <div style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;flex-direction:column;gap:7px;">
       <div style="font-size:11.5px;font-weight:800;color:#67e8f9;">🔀 Merge This Subtopic Into Another Subtopic</div>
       <div style="font-size:11px;color:var(--text-muted);">Combines puzzle pieces (deduplicated), notes, transcripts, max stars &amp; best recall into the chosen target.</div>
+      <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:6px;">
+        <select id="es-merge-subject" class="form-control" style="margin:0;" onchange="refreshEditSubtopicMergeList()">
+          <option value="ALL">All Subjects</option>
+        </select>
+        <input id="es-merge-search" class="form-control" type="search" placeholder="Search topic or subtopic…" style="margin:0;" oninput="refreshEditSubtopicMergeList()" />
+      </div>
       <select id="es-merge-target" class="form-control"></select>
       <div style="display:flex;justify-content:flex-end;">
         <button type="button" class="btn btn-amber" onclick="mergeSubtopicFromModal()">🔀 Merge &amp; Remove Old</button>
@@ -4646,18 +4655,60 @@ const LS_USAGE_V2_KEY = 'inicet_studio_usage_v2';
                 <button type="button" class="btn btn-emerald" onclick="saveInlinePieceEdit('${escapeJsAttr(pc.id)}')">Save</button>
               </div>
             </div>` : `
-            <div class="piece-fact" style="white-space:pre-line;line-height:1.48;">${escapeHTML(pc.fact)}${(Array.isArray(pc.sourceOccurrences) && pc.sourceOccurrences.length >= 2) ? ` <span class="pill-mini pill-done" title="Reinforced across ${pc.sourceOccurrences.length} sources">${pc.sourceOccurrences.length} sources</span>` : ''}${(pc.isPyt || /\bPYT\b/i.test(String(pc.priority || ''))) ? ` <span class="pill-mini pill-rose" title="Previous Year Topic${Array.isArray(pc.pytYears) && pc.pytYears.length ? ' (' + escapeHTML(pc.pytYears.join(', ')) + ')' : ''}">🔥 PYT${Array.isArray(pc.pytYears) && pc.pytYears.length ? ' ' + escapeHTML(String(pc.pytYears[0])) : ''}</span>` : ''}${pc.quarantined ? ` <span class="pill-mini pill-amber" title="${escapeHTML(pc.quarantineReason || 'Quarantined')}">🧊 Quarantined</span>` : ''}</div>
+            <div class="piece-fact" style="white-space:pre-line;line-height:1.48;">${window.__inicetKwHighlightPieceId === pc.id ? renderKwHighlightEditor(p.id, pc) : renderFactWithKwHighlights(pc)}${(Array.isArray(pc.sourceOccurrences) && pc.sourceOccurrences.length >= 2) ? ` <span class="pill-mini pill-done" title="Reinforced across ${pc.sourceOccurrences.length} sources">${pc.sourceOccurrences.length} sources</span>` : ''}${(pc.isPyt || /\bPYT\b/i.test(String(pc.priority || ''))) ? ` <span class="pill-mini pill-rose" title="Previous Year Topic${Array.isArray(pc.pytYears) && pc.pytYears.length ? ' (' + escapeHTML(pc.pytYears.join(', ')) + ')' : ''}">🔥 PYT${Array.isArray(pc.pytYears) && pc.pytYears.length ? ' ' + escapeHTML(String(pc.pytYears[0])) : ''}</span>` : ''}${pc.quarantined ? ` <span class="pill-mini pill-amber" title="${escapeHTML(pc.quarantineReason || 'Quarantined')}">🧊 Quarantined</span>` : ''}</div>
             ${(Array.isArray(pc.buzzwords) && pc.buzzwords.length) ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;align-items:center;"><span style="font-size:10px;font-weight:800;color:#fbbf24;">⚡ Buzzwords:</span>${pc.buzzwords.map(b => `<span class="pill-mini" style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.4);color:#fde68a;font-size:10px;font-weight:700;padding:1px 7px;">${escapeHTML(b)}</span>`).join('')}</div>` : ''}
             ${Array.isArray(pc.branches) && pc.branches.length > 1 ? `<div class="class-tree-chip">${pc.branches.map((b, bi) => `${bi > 0 ? '<span class="class-sep">▸</span>' : ''}<span>${escapeHTML(b)}</span>`).join('')}</div>` : ''}
             <div class="piece-cue">4-Word Cue: ${escapeHTML(pc.cue)}</div>
             ${(!Array.isArray(pc.visualImages) || !pc.visualImages.length) && (Array.isArray(pc.images) && pc.images.length) ? `<div class="ibq-img-wrap">${pc.images.map(img => `<div class="ibq-slide"><img src="${escapeHTML(img.dataUrl || '')}" class="ibq-thumb" alt="${escapeHTML(img.label || '')}" onclick="openIbqSketchModal('${escapeJsAttr(img.id)}','${escapeJsAttr(img.label || '')}')" />${img.label ? `<span style="font-size:10.5px;color:#c7d2fe;">${escapeHTML(img.label)}</span>` : ''}</div>`).join('')}</div>` : ''}
             ${(getPieceImageList(p, pc).length || pc.hasVisualImage) ? `<div class="ibq-img-wrap" id="ibq-slot-${escapeHTML(pc.id)}"><span style="font-size:10px;color:#c7d2fe;">Loading IBQ carousel...</span></div>` : ''}`}
-          <div class="inline-patch-box ${pc.patchRecorded?'recorded':''}"><div class="patch-script-txt" style="white-space:pre-line;line-height:1.45;">"${escapeHTML(pc.patchScript || pc.fact)}"</div><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><button type="button" class="btn ${activePatchPieceId===pc.id?'btn-rose':'btn-cyan'}" style="min-height:28px;font-size:11px;" onclick="togglePatchRecording('${escapeJsAttr(pc.id)}')">${activePatchPieceId===pc.id?'⏹ Stop':'🎙️ Record Patch'}</button>${pc.patchRecorded?`<button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="playClipKey('${escapeJsAttr(p.id+'__patch__'+pc.id)}')">▶ Play</button><span class="pill-mini pill-done">✓ Patched</span>`:`<span class="pill-mini pill-empty">Audio Patch</span>`}<button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="window.INICET_TOGGLE_QUARANTINE?.('${escapeJsAttr(p.id)}','${escapeJsAttr(pc.id)}')" title="Quarantine / release this piece from Recall & FSRS queues">${pc.quarantined?'↩ Release':'🧊 Quarantine'}</button><button type="button" class="btn btn-soft-indigo" style="min-height:28px;font-size:11px;margin-left:auto;background:var(--c-indigo-bg);border-color:var(--c-indigo-border);color:#c7d2fe;" onclick="INICET_FLOW.openImagePicker('${escapeJsAttr(pc.id)}')">📎 Attach Image${(pc.visualImages&&pc.visualImages.length)?' ('+pc.visualImages.length+')':''}</button></div></div>
+          <div class="inline-patch-box ${pc.patchRecorded?'recorded':''}"><div class="patch-script-txt" style="white-space:pre-line;line-height:1.45;">"${escapeHTML(pc.patchScript || pc.fact)}"</div><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;"><button type="button" class="btn ${activePatchPieceId===pc.id?'btn-rose':'btn-cyan'}" style="min-height:28px;font-size:11px;" onclick="togglePatchRecording('${escapeJsAttr(pc.id)}')">${activePatchPieceId===pc.id?'⏹ Stop':'🎙️ Record Patch'}</button>${pc.patchRecorded?`<button type="button" class="btn" style="min-height:28px;font-size:11px;" onclick="playClipKey('${escapeJsAttr(p.id+'__patch__'+pc.id)}')">▶ Play</button><span class="pill-mini pill-done">✓ Patched</span>`:`<span class="pill-mini pill-empty">Audio Patch</span>`}<button type="button" class="btn ${window.__inicetKwHighlightPieceId===pc.id?'btn-amber':''}" style="min-height:28px;font-size:11px;" onclick="toggleKwHighlightMode('${escapeJsAttr(pc.id)}')" title="Apple Pencil / tap words to highlight keywords for Quarantine Mutant Tape Blanks">🖍 ${window.__inicetKwHighlightPieceId===pc.id?'Done Highlighting':'Highlight Keywords'}${(Array.isArray(pc.highlightedKeywords)&&pc.highlightedKeywords.length)?' ('+pc.highlightedKeywords.length+')':''}</button><button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="window.INICET_TOGGLE_QUARANTINE?.('${escapeJsAttr(p.id)}','${escapeJsAttr(pc.id)}')" title="Quarantine / release this piece from Recall & FSRS queues">${pc.quarantined?'↩ Release':'🧊 Quarantine'}</button><button type="button" class="btn btn-soft-indigo" style="min-height:28px;font-size:11px;margin-left:auto;background:var(--c-indigo-bg);border-color:var(--c-indigo-border);color:#c7d2fe;" onclick="INICET_FLOW.openImagePicker('${escapeJsAttr(pc.id)}')">📎 Attach Image${(pc.visualImages&&pc.visualImages.length)?' ('+pc.visualImages.length+')':''}</button></div></div>
         </div>`).join('') : '<div class="card">No puzzle pieces yet. Upload a PDF in Tab 1 or record Primary in Tab 2.</div>';
       document.getElementById('tangents-summary').textContent = `🧹 Filtered Tangents (${(p.tangents||[]).length})`;
       document.getElementById('tangents-list').innerHTML = (p.tangents||[]).map(t => `<div>• "${escapeHTML(t)}"</div>`).join('') || 'None.';
       refreshPlaylistClips(p);
       hydratePieceIbqImages(p);
+    }
+
+    function renderFactWithKwHighlights(pc) {
+      let html = escapeHTML(pc.fact || '');
+      const kws = Array.isArray(pc.highlightedKeywords) ? pc.highlightedKeywords.filter(k => String(k || '').trim()) : [];
+      if (!kws.length) return html;
+      const sorted = [...new Set(kws.map(k => String(k).trim()))].sort((a, b) => b.length - a.length);
+      for (const kw of sorted) {
+        const escKw = escapeHTML(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        html = html.replace(new RegExp(`(${escKw})`, 'gi'), '<mark class="kw-hl-mark">$1</mark>');
+      }
+      return html;
+    }
+    function renderKwHighlightEditor(puzzleId, pc) {
+      const kws = new Set((Array.isArray(pc.highlightedKeywords) ? pc.highlightedKeywords : []).map(k => String(k).trim().toLowerCase()));
+      const tokens = String(pc.fact || '').split(/(\s+)/);
+      return tokens.map(tok => {
+        if (/^\s+$/.test(tok)) return tok;
+        const clean = tok.replace(/^[^A-Za-z0-9<>≤≥↑↓%+-]+|[^A-Za-z0-9%+-]+$/g, '');
+        if (!clean) return escapeHTML(tok);
+        const isActive = kws.has(clean.toLowerCase());
+        return `<span class="kw-hl-word ${isActive ? 'active' : ''}" onclick="toggleHighlightedKeyword('${escapeJsAttr(puzzleId)}','${escapeJsAttr(pc.id)}','${escapeJsAttr(clean)}')">${escapeHTML(tok)}</span>`;
+      }).join('');
+    }
+    function toggleKwHighlightMode(pieceId) {
+      window.__inicetKwHighlightPieceId = (window.__inicetKwHighlightPieceId === pieceId) ? null : pieceId;
+      const p = getActivePuzzle();
+      if (p) renderPuzzleTab(p);
+    }
+    function toggleHighlightedKeyword(puzzleId, pieceId, word) {
+      const p = puzzles.find(x => x.id === puzzleId) || getActivePuzzle();
+      const pc = p?.pieces?.find(x => x.id === pieceId);
+      if (!pc) return;
+      const clean = String(word || '').trim();
+      if (!clean) return;
+      if (!Array.isArray(pc.highlightedKeywords)) pc.highlightedKeywords = [];
+      const low = clean.toLowerCase();
+      const idx = pc.highlightedKeywords.findIndex(k => String(k).trim().toLowerCase() === low);
+      if (idx >= 0) pc.highlightedKeywords.splice(idx, 1);
+      else pc.highlightedKeywords.push(clean);
+      persistPuzzles();
+      renderPuzzleTab(p);
     }
 
     function renderRecallTab(p) {
@@ -5390,13 +5441,54 @@ function normTaxonomyKey(subject, topic, subtopic) {
       parentSel.innerHTML = '<option value="">— Top-level (no parent) —</option>' + validParents.map(x => `<option value="${escapeHTML(x.id)}">${escapeHTML(x.subject)} · ${escapeHTML(x.topic)} → ${escapeHTML(x.subtopic)}</option>`).join('');
       parentSel.value = p.parentId || '';
       document.getElementById('es-secondary-topics').value = (p.secondaryTopics || []).join(', ');
-      const others = puzzles.filter(x => x.id !== p.id);
-      const tgtSel = document.getElementById('es-merge-target');
-      tgtSel.innerHTML = others.length
-        ? others.map(x => `<option value="${escapeHTML(x.id)}">${escapeHTML(x.subject)} · ${escapeHTML(x.topic)} → ${escapeHTML(x.subtopic)} (${(x.pieces||[]).length}p)</option>`).join('')
-        : '<option value="">No other subtopics to merge into</option>';
+      const subjSel = document.getElementById('es-merge-subject');
+      const searchInp = document.getElementById('es-merge-search');
+      if (subjSel) {
+        const othersAll = puzzles.filter(x => x.id !== p.id);
+        const counts = new Map();
+        othersAll.forEach(x => { const s = x.subject || 'General'; counts.set(s, (counts.get(s) || 0) + 1); });
+        const subjOpts = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+        subjSel.innerHTML = `<option value="ALL">All Subjects (${othersAll.length})</option>` +
+          subjOpts.map(s => `<option value="${escapeHTML(s)}">${escapeHTML(s)} (${counts.get(s)})</option>`).join('');
+        subjSel.value = 'ALL';
+      }
+      if (searchInp) searchInp.value = '';
+      refreshEditSubtopicMergeList(p.id);
       document.getElementById('modal-backdrop').classList.add('open');
       document.getElementById('edit-subtopic-modal').classList.add('open');
+    }
+    function refreshEditSubtopicMergeList(explicitSrcId) {
+      const srcId = explicitSrcId || document.getElementById('es-id')?.value || '';
+      const tgtSel = document.getElementById('es-merge-target');
+      if (!tgtSel) return;
+      const prevVal = tgtSel.value;
+      const subjFilter = document.getElementById('es-merge-subject')?.value || 'ALL';
+      const q = String(document.getElementById('es-merge-search')?.value || '').trim().toLowerCase();
+      const others = puzzles.filter(x => {
+        if (x.id === srcId) return false;
+        if (subjFilter !== 'ALL' && (x.subject || 'General') !== subjFilter) return false;
+        if (q && !`${x.subject || ''} ${x.topic || ''} ${x.subtopic || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (!others.length) {
+        tgtSel.innerHTML = '<option value="">No matching subtopics</option>';
+        return;
+      }
+      const groups = new Map();
+      others.forEach(x => {
+        const gKey = `${x.subject || 'General'} · ${x.topic || 'General'}`;
+        if (!groups.has(gKey)) groups.set(gKey, []);
+        groups.get(gKey).push(x);
+      });
+      const sortedKeys = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+      tgtSel.innerHTML = sortedKeys.map(gKey => {
+        const opts = groups.get(gKey)
+          .sort((a, b) => String(a.subtopic || '').localeCompare(String(b.subtopic || '')))
+          .map(x => `<option value="${escapeHTML(x.id)}">${escapeHTML(x.subtopic || x.topic || 'Untitled')} (${(x.pieces || []).length}p)</option>`)
+          .join('');
+        return `<optgroup label="${escapeHTML(gKey)}">${opts}</optgroup>`;
+      }).join('');
+      if (prevVal && others.some(x => x.id === prevVal)) tgtSel.value = prevVal;
     }
     function saveSubtopicEdit(e) {
       e.preventDefault();
@@ -12046,27 +12138,35 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
       showToast('Merge rolled back once. Complete canonical payload, provenance and stored read-back verified; checkpoint retained as consumed.');
     }
     function v11BuildNotes(){if(!v11EnsureStorageWritable())return;const by=new Map();for(const f of v11KB.facts){const k=f.knowledgeUnitId||f.relatedKnowledgeUnitIds?.[0]||'unassigned';if(!by.has(k))by.set(k,[]);by.get(k).push(f);}const notes=v11KB.knowledgeUnits.map(k=>({knowledgeUnitId:k.id,title:k.canonicalTitle||k.title||k.topic||k.id,sourcePageIds:k.sourcePageIds||[],facts:by.get(k.id)||[],builtAt:new Date().toISOString()}));v11KB.notes=notes;v11SaveStore();document.getElementById('v11-build-output').textContent=`Built ${notes.length} consolidated note record(s) from ${v11KB.facts.length} atomic facts. No source facts were deleted.`;}
-    function v11BuildPuzzleCandidates(){if(!v11EnsureStorageWritable())return;
+    function v11BuildPuzzleCandidates(scopeSubject){if(!v11EnsureStorageWritable())return;
+      const normSubj=(s)=>window.normalizeInicetSubject?window.normalizeInicetSubject(String(s||'').trim()):String(s||'').trim();
+      const rawScope=(scopeSubject!==undefined&&scopeSubject!==null)?String(scopeSubject):String(document.getElementById('wf-build-subject-scope')?.value||'ALL');
+      const scopeNorm=(rawScope&&rawScope!=='ALL')?v11Norm(normSubj(rawScope)):'';
+      const matchesScope=(subj)=>{if(!scopeNorm)return true;return v11Norm(normSubj(subj))===scopeNorm;};
       const made=[];let enriched=0;
+      const coveredFactIds=new Set();
       for(const k of v11KB.knowledgeUnits){
-        const kSubj=window.normalizeInicetSubject?v11Norm(window.normalizeInicetSubject(k.subject||'')):v11Norm(k.subject||'');
+        const kSubjDisp=normSubj(k.subject||'');
+        if(!matchesScope(kSubjDisp))continue;
+        const kSubj=v11Norm(kSubjDisp);
         const kTopic=v11Norm(k.topic||k.canonicalTitle||k.title||'');
         const kSubtopic=v11Norm(k.subtopic||'');
         const related=v11KB.facts.filter(f=>{
           if(f.knowledgeUnitId===k.id||f.unitId===k.id||f.kuId===k.id||v11Arrays(f.knowledgeUnitIds).includes(k.id)||v11Arrays(f.relatedKnowledgeUnitIds).includes(k.id)||v11Arrays(f.linkedKnowledgeUnitIds).includes(k.id))return true;
-          const fSubj=window.normalizeInicetSubject?v11Norm(window.normalizeInicetSubject(f.subject||'')):v11Norm(f.subject||'');
+          const fSubj=v11Norm(normSubj(f.subject||''));
           if(kSubj&&fSubj&&kSubj!==fSubj)return false;
           const fTopic=v11Norm(f.topic||'');
           const fSubtopic=v11Norm(f.subtopic||'');
           return (kSubtopic&&fSubtopic&&kSubtopic===fSubtopic)||(kTopic&&fTopic&&kTopic===fTopic&&(!kSubtopic||!fSubtopic));
         });
+        related.forEach(f=>{if(f?.id!=null)coveredFactIds.add(String(f.id));});
         const factIds=related.map(f=>f.id);
         const linkedImages=v11KB.images.filter(im=>v11Arrays(im.knowledgeUnitIds).includes(k.id)||v11Arrays(im.linkedKnowledgeUnitIds).includes(k.id)||v11Arrays(im.factIds).some(id=>factIds.includes(id))||v11Arrays(im.linkedFactIds).some(id=>factIds.includes(id)));
         const imageIds=linkedImages.map(im=>im.id);
         const topicLabel=k.canonicalTitle||k.title||k.topic||'';
         const topicTokens=[topicLabel,k.topic,k.subtopic,k.collection].filter(Boolean).map(v11Norm).filter(Boolean);
         const vaultMatches=imageVaultIndex.filter(im=>{
-          const sameSubject=!k.subject||!im.subject||v11Norm(k.subject)===v11Norm(im.subject);
+          const sameSubject=!kSubjDisp||!im.subject||v11Norm(kSubjDisp)===v11Norm(normSubj(im.subject));
           const labels=[im.topic,im.subtopic,im.name,...v11Arrays(im.keywords)].filter(Boolean).map(v11Norm);
           return sameSubject&&topicTokens.some(t=>labels.some(label=>label===t||label.includes(t)||t.includes(label)));
         });
@@ -12075,6 +12175,9 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         const existing=v11KB.puzzles.find(p=>v11Arrays(p.knowledgeUnitIds).includes(k.id)&&String(p.candidateScope||'')==='TOPIC_MASTER');
         if(existing){
           const before=(existing.imageIds||[]).length+(existing.vaultImageIds||[]).length;
+          if(!existing.subject&&kSubjDisp)existing.subject=kSubjDisp;
+          if(!existing.topic&&(k.topic||k.canonicalTitle))existing.topic=k.topic||k.canonicalTitle;
+          if(!existing.subtopic&&(k.subtopic||topicLabel))existing.subtopic=k.subtopic||topicLabel;
           existing.factIds=v11Union(existing.factIds,factIds);existing.imageIds=v11Union(existing.imageIds,imageIds);existing.vaultImageIds=v11Union(existing.vaultImageIds,vaultImageIds);
           existing.vaultImageRefs=[...new Map([...(existing.vaultImageRefs||[]),...vaultImageRefs].map(x=>[x.imageId,x])).values()];
           existing.sourcePageIds=v11Union(existing.sourcePageIds,k.sourcePageIds||[]);
@@ -12082,10 +12185,39 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
           if((existing.imageIds||[]).length+(existing.vaultImageIds||[]).length>before)enriched++;
           continue;
         }
-        made.push({id:v11StableId('PUZ',k.id,'topic-master-v12.1'),title:topicLabel||'Recall',candidateScope:'TOPIC_MASTER',knowledgeUnitIds:[k.id],factIds,imageIds,vaultImageIds,vaultImageRefs,sourcePageIds:v11Union(k.sourcePageIds||[],related.flatMap(f=>v11Arrays(f.sourcePageIds))),candidateTypes:['FACT_RECALL','CLINICAL_APPLICATION','RELATIONSHIP','DIFFERENTIATION','INI_CET_TRAP',...(imageIds.length||vaultImageIds.length?['IMAGE_SPOTTER']:[])],imageVariantPolicy:'KEEP_EACH_DISTINCT_IMAGE_AS_A_SEPARATE_SPOTTER_VARIANT',generationStatus:'CANDIDATE_REQUIRES_QUESTION_AUTHORING',createdAt:new Date().toISOString()});
+        made.push({id:v11StableId('PUZ',k.id,'topic-master-v12.1'),subject:kSubjDisp||'General',topic:k.topic||k.canonicalTitle||k.title||'General',subtopic:k.subtopic||topicLabel||'Recall',title:topicLabel||'Recall',candidateScope:'TOPIC_MASTER',knowledgeUnitIds:[k.id],factIds,imageIds,vaultImageIds,vaultImageRefs,sourcePageIds:v11Union(k.sourcePageIds||[],related.flatMap(f=>v11Arrays(f.sourcePageIds))),candidateTypes:['FACT_RECALL','CLINICAL_APPLICATION','RELATIONSHIP','DIFFERENTIATION','INI_CET_TRAP',...(imageIds.length||vaultImageIds.length?['IMAGE_SPOTTER']:[])],imageVariantPolicy:'KEEP_EACH_DISTINCT_IMAGE_AS_A_SEPARATE_SPOTTER_VARIANT',generationStatus:'CANDIDATE_REQUIRES_QUESTION_AUTHORING',createdAt:new Date().toISOString()});
+      }
+      // Fallback: group facts that have NO matching knowledgeUnit (e.g. newly merged subjects or mismatched sourceIds)
+      const orphanGroups=new Map();
+      for(const f of v11KB.facts){
+        if(!f||f.id==null||coveredFactIds.has(String(f.id)))continue;
+        const fSubjDisp=normSubj(f.subject||'General')||'General';
+        if(!matchesScope(fSubjDisp))continue;
+        const fTopic=String(f.topic||f.collection||'General').trim()||'General';
+        const fSubtopic=String(f.subtopic||f.topic||f.collection||'General').trim()||'General';
+        const gKey=`${v11Norm(fSubjDisp)}|${v11Norm(fTopic)}|${v11Norm(fSubtopic)}`;
+        if(!orphanGroups.has(gKey))orphanGroups.set(gKey,{subject:fSubjDisp,topic:fTopic,subtopic:fSubtopic,facts:[]});
+        orphanGroups.get(gKey).facts.push(f);
+      }
+      for(const [gKey,g] of orphanGroups.entries()){
+        const factIds=g.facts.map(f=>f.id);
+        const linkedImages=v11KB.images.filter(im=>v11Arrays(im.factIds).some(id=>factIds.includes(id))||v11Arrays(im.linkedFactIds).some(id=>factIds.includes(id)));
+        const imageIds=linkedImages.map(im=>im.id);
+        const synId=v11StableId('PUZ',gKey,'orphan-facts-v22');
+        const existing=v11KB.puzzles.find(p=>p.id===synId);
+        if(existing){
+          existing.factIds=v11Union(existing.factIds,factIds);
+          existing.imageIds=v11Union(existing.imageIds,imageIds);
+          existing.sourcePageIds=v11Union(existing.sourcePageIds,g.facts.flatMap(f=>v11Arrays(f.sourcePageIds)));
+          enriched++;
+          continue;
+        }
+        made.push({id:synId,subject:g.subject,topic:g.topic,subtopic:g.subtopic,title:g.subtopic||g.topic||'Recall',candidateScope:'TOPIC_MASTER',knowledgeUnitIds:[],factIds,imageIds,vaultImageIds:[],vaultImageRefs:[],sourcePageIds:v11Union([],g.facts.flatMap(f=>v11Arrays(f.sourcePageIds))),candidateTypes:['FACT_RECALL','CLINICAL_APPLICATION','RELATIONSHIP','DIFFERENTIATION','INI_CET_TRAP',...(imageIds.length?['IMAGE_SPOTTER']:[])],imageVariantPolicy:'KEEP_EACH_DISTINCT_IMAGE_AS_A_SEPARATE_SPOTTER_VARIANT',generationStatus:'CANDIDATE_REQUIRES_QUESTION_AUTHORING',createdAt:new Date().toISOString()});
       }
       v11KB.puzzles.push(...made);v11SaveStore();
-      document.getElementById('v11-build-output').textContent=`Created ${made.length} topic-level puzzle candidate(s); enriched ${enriched} existing topic candidate(s) with newly linked facts/images. Linked ${made.reduce((n,p)=>n+p.imageIds.length+p.vaultImageIds.length,0)} knowledge/image-vault image reference(s) across new candidates. These are knowledge-linked candidate shells, not validated exam questions; authored stems, options and answer keys are still required. Distinct images remain separate.`;
+      const scopeLabel=scopeNorm?normSubj(rawScope):'All Subjects';
+      const outEl=document.getElementById('v11-build-output');
+      if(outEl)outEl.textContent=`[${scopeLabel}] Created ${made.length} topic-level puzzle candidate(s); enriched ${enriched} existing topic candidate(s) with newly linked facts/images. Linked ${made.reduce((n,p)=>n+p.imageIds.length+p.vaultImageIds.length,0)} knowledge/image-vault image reference(s) across new candidates.`;
     }
     function v11RenderKB(){
       const summary=document.getElementById('v11-kb-summary'),list=document.getElementById('v11-kb-list');
@@ -12119,6 +12251,7 @@ INDEPENDENT CHECKER & HUMAN APPROVAL GATE
         return;
       }
       const pending=v11KB.reviewQueue.filter(x=>String(x.status||'PENDING').toUpperCase()==='PENDING');
+      try{window.refreshWfBuildSubjectScope?.();}catch{}
       const unresolvedOnly=(document.getElementById('v11-unresolved-only')?.checked ?? true);
       const shown=unresolvedOnly?pending:v11KB.reviewQueue;
       const nvFacts=v11KB.facts.filter(f=>String(f?.externalVerification?.status||'').toUpperCase()==='NOT_VERIFIED').length;
@@ -14958,8 +15091,8 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       <button type="button" class="btn" onclick="INICET_FLOW.closeImagePicker()">✕ Close</button>
     </div>
     <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
-      <button type="button" id="imp-pick-unclassified" class="btn btn-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.setImgPickerScope('unclassified')">⚠️ Unclassified</button>
-      <button type="button" id="imp-pick-subj" class="btn" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.setImgPickerScope('subject')">Active Subject</button>
+      <button type="button" id="imp-pick-unclassified" class="btn btn-cyan" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.setImgPickerScope('unclassified')">⚠️ Subject Unclassified</button>
+      <button type="button" id="imp-pick-subj" class="btn" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.setImgPickerScope('subject')">Subject All</button>
       <button type="button" id="imp-pick-all" class="btn" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.setImgPickerScope('all')">All Subjects</button>
       <input type="search" id="img-picker-search" class="form-control" style="flex:1;min-width:160px;min-height:30px;" placeholder="Filter by tag (P04_I02), topic, PDF name…" oninput="INICET_FLOW.renderImagePicker()" />
       <button type="button" class="btn btn-soft-amber" style="min-height:28px;font-size:11px;" onclick="INICET_FLOW.closeImagePicker();INICET_FLOW.openImportMode('pdf');">+ Extract from PDF</button>
@@ -15099,10 +15232,11 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   }
 
   // === Visual 1-Tap Image Picker (zero duplicate blobs!) ===
-  let pickerPieceId = null, pickerScope = 'unclassified', pickerUrls = [];
+  let pickerPieceId = null, pickerScope = 'unclassified', pickerUrls = [], pickerLimit = 60;
   function revokePickerUrls() { pickerUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch {} }); pickerUrls = []; }
   function setImgPickerScope(s) {
     pickerScope = ['unclassified', 'subject', 'all'].includes(s) ? s : 'unclassified';
+    pickerLimit = 60;
     $('imp-pick-unclassified')?.classList.toggle('btn-cyan', pickerScope === 'unclassified');
     $('imp-pick-subj')?.classList.toggle('btn-cyan', pickerScope === 'subject');
     $('imp-pick-all')?.classList.toggle('btn-cyan', pickerScope === 'all');
@@ -15112,10 +15246,11 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     const p = getActivePuz();
     if (!p) { (typeof showToast === 'function' ? showToast : root.showToast)?.('Select a puzzle first.'); return; }
     pickerPieceId = pieceId;
+    pickerLimit = 60;
     const pc = (p.pieces || []).find(x => x.id === pieceId);
     const sub = $('img-picker-subtitle');
     if (sub && pc) sub.textContent = `Piece: "${String(pc.cue || pc.fact || '').slice(0, 65)}" — tap any image to attach/detach.`;
-    $('img-picker-search').value = '';
+    const sInp = $('img-picker-search'); if (sInp) sInp.value = '';
     pickerScope = 'unclassified';
     $('imp-pick-unclassified')?.classList.add('btn-cyan');
     $('imp-pick-subj')?.classList.remove('btn-cyan');
@@ -15137,15 +15272,18 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     if (!p || !pc) { grid.textContent = 'Piece not found.'; return; }
     const vault = (() => { try { return typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex) ? imageVaultIndex : []; } catch { return []; } })();
     const q = ($('img-picker-search')?.value || '').trim().toLowerCase();
-    const activeSubj = String(p.subject || '').toLowerCase();
+    const normS = s => (window.normalizeInicetSubject ? window.normalizeInicetSubject(String(s || '').trim()) : String(s || '').trim()).toLowerCase();
+    const activeSubj = normS(p.subject || '');
     const _isUnclass = v => {
       if (typeof root.isVaultImageUnclassified === 'function') return root.isVaultImageUnclassified(v);
       const isBlank = val => !val || !String(val).trim() || String(val).trim().toLowerCase() === 'unclassified';
       return !v || isBlank(v.subject) || isBlank(v.topic) || isBlank(v.subtopic);
     };
     const items = vault.filter(v => {
-      if (pickerScope === 'unclassified' && !_isUnclass(v)) return false;
-      if (pickerScope === 'subject' && activeSubj && String(v.subject || '').toLowerCase() !== activeSubj) return false;
+      const vSubj = normS(v.subject || '');
+      const sameSubj = !activeSubj || !vSubj || vSubj === 'unclassified' || vSubj === activeSubj;
+      if (pickerScope === 'unclassified' && (!_isUnclass(v) || !sameSubj)) return false;
+      if (pickerScope === 'subject' && activeSubj && vSubj !== activeSubj) return false;
       if (!q) return true;
       return `${v.name || v.sourceTagId || v.imageId || 'Untitled'} ${v.sourceTagId || ''} ${v.topic || ''} ${v.subtopic || ''} ${v.pdfName || ''} ${v.subject || ''}`.toLowerCase().includes(q);
     });
@@ -15154,13 +15292,14 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const empty = root.document.createElement('div');
       empty.style.cssText = 'grid-column:1/-1;padding:24px;text-align:center;color:#94a3b8;font-size:12px;';
       empty.innerHTML = pickerScope === 'unclassified'
-        ? 'No <b>Unclassified</b> images right now.<br>Switch to <b>Active Subject</b> or <b>All Subjects</b>, or click <b>+ Extract from PDF</b>.'
+        ? `No <b>Unclassified</b> images for <b>${(p.subject || 'this subject')}</b> right now.<br>Switch to <b>Subject All</b> or <b>All Subjects</b>, or click <b>+ Extract from PDF</b>.`
         : 'No saved images match this filter yet.<br>Switch to <b>All Subjects</b> or click <b>+ Extract from PDF</b> to populate your Image Vault.';
       grid.appendChild(empty);
       return;
     }
     const attachedKeys = new Set((pc.visualImages || []).map(im => String(im.key || '')));
-    for (const v of items.slice(0, 80)) {
+    const pageItems = pickerLimit === Infinity ? items : items.slice(0, pickerLimit);
+    for (const v of pageItems) {
       const card = root.document.createElement('button');
       card.type = 'button';
       const isAttached = attachedKeys.has(String(v.imageId));
@@ -15168,6 +15307,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       const thumbWrap = root.document.createElement('div');
       thumbWrap.style.cssText = 'position:relative;width:100%;display:flex;align-items:center;justify-content:center;';
       const img = root.document.createElement('img');
+      img.loading = 'lazy';
       img.alt = v.name || v.sourceTagId || 'Vault image';
       img.style.cssText = 'width:100%;display:block;';
       thumbWrap.appendChild(img);
@@ -15231,6 +15371,23 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       });
       grid.appendChild(card);
     }
+    if (items.length > pageItems.length) {
+      const moreBar = root.document.createElement('div');
+      moreBar.style.cssText = 'grid-column:1/-1;display:flex;gap:8px;justify-content:center;align-items:center;padding:10px 0;';
+      const info = root.document.createElement('span');
+      info.style.cssText = 'font-size:11px;color:#94a3b8;';
+      info.textContent = `Showing ${pageItems.length} of ${items.length}`;
+      const btnMore = root.document.createElement('button');
+      btnMore.type = 'button'; btnMore.className = 'btn btn-soft-cyan'; btnMore.style.cssText = 'min-height:28px;font-size:11px;padding:0 12px;';
+      btnMore.textContent = `Load More (+${Math.min(60, items.length - pageItems.length)})`;
+      btnMore.onclick = () => { pickerLimit = (pickerLimit === Infinity ? 60 : pickerLimit + 60); renderImagePicker(); };
+      const btnAll = root.document.createElement('button');
+      btnAll.type = 'button'; btnAll.className = 'btn btn-emerald'; btnAll.style.cssText = 'min-height:28px;font-size:11px;padding:0 12px;';
+      btnAll.textContent = `Show All (${items.length})`;
+      btnAll.onclick = () => { pickerLimit = Infinity; renderImagePicker(); };
+      moreBar.append(info, btnMore, btnAll);
+      grid.appendChild(moreBar);
+    }
   }
 
   function updateFlowBar(idxOverride) {
@@ -15285,7 +15442,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   }
 
   // Safe non-destructive bridge: append NEW v11KB.puzzles candidates into active puzzles[]
-  function syncCandidatesToPuzzles() {
+  function syncCandidatesToPuzzles(scopeSubject) {
     try {
       const kb = getKbStore();
       const list = getPuzzlesList();
@@ -15299,6 +15456,8 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       }
       const normSubj = s => (window.normalizeInicetSubject ? window.normalizeInicetSubject(s) : String(s || 'General'));
       const normKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const rawScope = (scopeSubject !== undefined && scopeSubject !== null) ? String(scopeSubject) : String(root.document?.getElementById('wf-build-subject-scope')?.value || 'ALL');
+      const scopeNorm = (rawScope && rawScope !== 'ALL') ? normKey(normSubj(rawScope)) : '';
       const factMap = new Map((kb.facts || []).map(f => [String(f.id || ''), f]));
       const kbImages = Array.isArray(kb.images) ? kb.images : [];
       const vault = (() => { try { return typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex) ? imageVaultIndex : []; } catch { return []; } })();
@@ -15589,6 +15748,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         const ku = (kb.knowledgeUnits || []).find(k => (cand.knowledgeUnitIds || []).includes(k.id) || (cand.knowledgeUnitId && k.id === cand.knowledgeUnitId)) || {};
         const kuIds = new Set([...(Array.isArray(cand.knowledgeUnitIds) ? cand.knowledgeUnitIds : []), cand.knowledgeUnitId, ku?.id].filter(Boolean).map(String));
         const resolvedSubj = normSubj(ku.subject || cand.subject || root.document.getElementById('v11-subject')?.value || 'General');
+        if (scopeNorm && normKey(resolvedSubj) !== scopeNorm) { skipped++; return; }
         const resolvedTopic = String(ku.canonicalTitle || ku.title || ku.topic || cand.topic || cand.title || 'Imported Topic').trim();
         const resolvedSubtopic = String(ku.subtopic || ku.canonicalTitle || ku.title || cand.subtopic || cand.title || resolvedTopic).trim();
         const pieces = buildPiecesForCand(cand, ku);
@@ -16712,9 +16872,11 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     if (pl) { try { pl.pause(); } catch {} pl.removeAttribute('src'); pl.load(); pl.style.display = 'none'; }
     if (rcPreviewUrl) { try { URL.revokeObjectURL(rcPreviewUrl); } catch {} rcPreviewUrl = null; }
   }
+  let rcSegmentBlobs = [];
   function clearPendingRecallBlobOnly() {
     rcPendingBlob = null;
     rcChunks = [];
+    rcSegmentBlobs = [];
     rcResetPreview();
   }
   function resetRecallRecorderForSwitch() {
@@ -16732,6 +16894,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       rcStopTracks();
       rcRecorder = null;
       rcChunks = [];
+      rcSegmentBlobs = [];
       rcPendingBlob = null;
       rcSecs = 0;
       rcRevealedPuzzleId = null;
@@ -16744,7 +16907,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     const p = getActivePuz();
     if (!p) { (typeof showToast === 'function' ? showToast : root.showToast)?.('Select a puzzle first.'); return; }
     if (rcRecorder && rcRecorder.state !== 'inactive') return;
-    rcChunks = []; rcPendingBlob = null; rcSecs = 0; rcPaused = false;
+    rcChunks = []; rcSegmentBlobs = []; rcPendingBlob = null; rcSecs = 0; rcPaused = false;
     rcResetPreview();
     if ($('rc-timer')) $('rc-timer').textContent = '00:00';
     // Keep puzzle hidden while recording blind recall
@@ -16764,16 +16927,35 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       (typeof showToast === 'function' ? showToast : root.showToast)?.('Mic unavailable — you can still tap ✓ Complete to review & grade.');
     }
   }
-  function rcPause() {
-    if (!rcRecorder || rcRecorder.state === 'inactive') return;
-    if (rcRecorder.state === 'recording') {
-      try { rcRecorder.pause(); } catch {}
+  async function rcPause() {
+    if (!rcPaused && rcRecorder && rcRecorder.state === 'recording') {
+      const rec = rcRecorder;
+      await new Promise((resolve) => {
+        rec.onstop = () => resolve();
+        try { rec.stop(); } catch { resolve(); }
+      });
+      rcStopTracks();
+      if (rcChunks.length) {
+        rcSegmentBlobs.push(new Blob(rcChunks, { type: rec.mimeType || 'audio/webm' }));
+        rcChunks = [];
+      }
+      rcRecorder = null;
       rcPaused = true;
       rcSetUi('paused');
-    } else if (rcRecorder.state === 'paused') {
-      try { rcRecorder.resume(); } catch {}
-      rcPaused = false;
-      rcSetUi('recording');
+    } else if (rcPaused) {
+      try {
+        rcStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = (root.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm')) ? 'audio/webm' : '';
+        rcRecorder = mime ? new MediaRecorder(rcStream, { mimeType: mime }) : new MediaRecorder(rcStream);
+        rcChunks = [];
+        rcRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) rcChunks.push(ev.data); };
+        rcRecorder.start(250);
+        rcPaused = false;
+        rcSetUi('recording');
+      } catch (e) {
+        rcStopTracks(); rcRecorder = null;
+        (typeof showToast === 'function' ? showToast : root.showToast)?.('Could not re-open microphone to resume.');
+      }
     }
   }
   async function rcComplete() {
@@ -16789,14 +16971,26 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       rcStopTracks();
       rcRecorder = null;
       if (rcChunks.length) {
-        rcPendingBlob = new Blob(rcChunks, { type: rec.mimeType || 'audio/webm' });
+        rcSegmentBlobs.push(new Blob(rcChunks, { type: rec.mimeType || 'audio/webm' }));
         rcChunks = [];
       }
+    } else {
+      rcStopTracks();
+      rcRecorder = null;
     }
+    if (rcSegmentBlobs.length > 1 && typeof mergeAudioBlobsToWav === 'function') {
+      try { rcPendingBlob = await mergeAudioBlobsToWav(rcSegmentBlobs); }
+      catch { rcPendingBlob = new Blob(rcSegmentBlobs, { type: rcSegmentBlobs[0]?.type || 'audio/webm' }); }
+    } else if (rcSegmentBlobs.length === 1) {
+      rcPendingBlob = rcSegmentBlobs[0];
+    }
+    rcSegmentBlobs = [];
     if (rcPendingBlob) {
       if (typeof saveBlob === 'function') await saveBlob(`${p.id}__revision_latest`, rcPendingBlob);
       rcResetPreview();
     }
+    rcSecs = 0;
+    if ($('rc-timer')) $('rc-timer').textContent = '00:00';
     p.revisionRecallCompletedAt = new Date().toISOString();
     p.revisionTranscript = p.revisionTranscript || '[Blind Recall Completed]';
     (typeof persistPuzzles === 'function' ? persistPuzzles : root.persistPuzzles)?.();
@@ -16817,6 +17011,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     rcStopTracks();
     rcRecorder = null;
     rcChunks = [];
+    rcSegmentBlobs = [];
     rcPendingBlob = null;
     rcSecs = 0;
     rcResetPreview();
@@ -17311,39 +17506,56 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     ]);
     const buildClozeTape = (text, piece) => {
       const s = String(text || '');
-      const candidates = [];
-      // 1. Numeric cutoffs with units / symbols (e.g. > 70%, < 120 mmHg, 15 mg/kg, Type III, C5-C6)
-      const numUnitRe = /(?:[<>≤≥↑↓]\s*)?\b\d+(?:\.\d+)?(?:\s*(?:%|mg\/kg|mg|mcg|g\/dL|mmHg|mEq\/L|IU\/L|cm|mm|hours?|hrs?|days?|weeks?|wks?|months?|years?|yrs?|min))?\b/gi;
-      let m;
-      while ((m = numUnitRe.exec(s)) !== null) {
-        if (m[0].trim().length >= 2) candidates.push({ term: m[0].trim(), score: 10, start: m.index });
-      }
-      // 2. Buzzwords or wrongSpan from piece metadata
-      const hints = [
-        ...(Array.isArray(piece?.buzzwords) ? piece.buzzwords : []),
-        piece?.mutantSpec?.correctText || '',
-        piece?.mutantSpec?.wrongSpan || ''
-      ].filter(x => typeof x === 'string' && x.trim().length >= 3 && x.trim().length <= 36);
-      hints.forEach(h => {
-        const idx = s.toLowerCase().indexOf(h.trim().toLowerCase());
-        if (idx >= 0) candidates.push({ term: s.slice(idx, idx + h.trim().length), score: 12, start: idx });
-      });
-      // 3. Medical / capitalized / long domain keywords (eponyms, drugs, nerves, signs)
-      const wordRe = /\b[A-Za-z][A-Za-z0-9'-]{4,}\b/g;
-      while ((m = wordRe.exec(s)) !== null) {
-        const w = m[0];
-        const low = w.toLowerCase();
-        if (CLOZE_STOPWORDS.has(low)) continue;
-        const isProper = m.index > 0 && w[0] === w[0].toUpperCase() && w[0] !== w[0].toLowerCase();
-        const score = (isProper ? 9 : 0) + Math.min(8, Math.floor(w.length / 2));
-        candidates.push({ term: w, score, start: m.index });
-      }
-      candidates.sort((a, b) => b.score - a.score || b.term.length - a.term.length);
+      // 0. Prioritize user-highlighted keywords (Apple Pencil / touch tap) FIRST
+      const userKws = Array.isArray(piece?.highlightedKeywords)
+        ? [...new Set(piece.highlightedKeywords.map(k => String(k || '').trim()).filter(k => k.length >= 2))]
+        : [];
       const picked = [];
-      for (const c of candidates) {
-        if (picked.length >= 2) break;
-        const overlaps = picked.some(p => !(c.start + c.term.length <= p.start || c.start >= p.start + p.term.length));
-        if (!overlaps) picked.push(c);
+      if (userKws.length) {
+        const sLow = s.toLowerCase();
+        const kwSorted = userKws.slice().sort((a, b) => b.length - a.length);
+        for (const kw of kwSorted) {
+          if (picked.length >= 4) break;
+          const idx = sLow.indexOf(kw.toLowerCase());
+          if (idx < 0) continue;
+          const overlaps = picked.some(p => !(idx + kw.length <= p.start || idx >= p.start + p.term.length));
+          if (!overlaps) picked.push({ term: s.slice(idx, idx + kw.length), score: 100, start: idx });
+        }
+      }
+      if (!picked.length) {
+        const candidates = [];
+        // 1. Numeric cutoffs with units / symbols (e.g. > 70%, < 120 mmHg, 15 mg/kg, Type III, C5-C6)
+        const numUnitRe = /(?:[<>≤≥↑↓]\s*)?\b\d+(?:\.\d+)?(?:\s*(?:%|mg\/kg|mg|mcg|g\/dL|mmHg|mEq\/L|IU\/L|cm|mm|hours?|hrs?|days?|weeks?|wks?|months?|years?|yrs?|min))?\b/gi;
+        let m;
+        while ((m = numUnitRe.exec(s)) !== null) {
+          if (m[0].trim().length >= 2) candidates.push({ term: m[0].trim(), score: 10, start: m.index });
+        }
+        // 2. Buzzwords or wrongSpan from piece metadata
+        const hints = [
+          ...(Array.isArray(piece?.buzzwords) ? piece.buzzwords : []),
+          piece?.mutantSpec?.correctText || '',
+          piece?.mutantSpec?.wrongSpan || ''
+        ].filter(x => typeof x === 'string' && x.trim().length >= 3 && x.trim().length <= 36);
+        hints.forEach(h => {
+          const idx = s.toLowerCase().indexOf(h.trim().toLowerCase());
+          if (idx >= 0) candidates.push({ term: s.slice(idx, idx + h.trim().length), score: 12, start: idx });
+        });
+        // 3. Medical / capitalized / long domain keywords (eponyms, drugs, nerves, signs)
+        const wordRe = /\b[A-Za-z][A-Za-z0-9'-]{4,}\b/g;
+        while ((m = wordRe.exec(s)) !== null) {
+          const w = m[0];
+          const low = w.toLowerCase();
+          if (CLOZE_STOPWORDS.has(low)) continue;
+          const isProper = m.index > 0 && w[0] === w[0].toUpperCase() && w[0] !== w[0].toLowerCase();
+          const score = (isProper ? 9 : 0) + Math.min(8, Math.floor(w.length / 2));
+          candidates.push({ term: w, score, start: m.index });
+        }
+        candidates.sort((a, b) => b.score - a.score || b.term.length - a.term.length);
+        for (const c of candidates) {
+          if (picked.length >= 2) break;
+          const overlaps = picked.some(p => !(c.start + c.term.length <= p.start || c.start >= p.start + p.term.length));
+          if (!overlaps) picked.push(c);
+        }
       }
       if (!picked.length) {
         const fallbackWords = s.split(/\s+/).filter(w => w.replace(/[^A-Za-z0-9]/g, '').length >= 4);
@@ -17757,7 +17969,11 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     'community medicine': 'PSM',
     'psychiatry': 'Psychiatry',
     'dermatology': 'Dermatology',
-    'radiology': 'Radiology',
+    'radiology': 'Radiodiagnosis',
+    'radio diagnosis': 'Radiodiagnosis',
+    'radio-diagnosis': 'Radiodiagnosis',
+    'radiodiagnosis': 'Radiodiagnosis',
+    'diagnostic radiology': 'Radiodiagnosis',
     'surgery': 'General Surgery',
     'medicine': 'General Medicine',
     'pathology': 'Pathology',
@@ -17773,6 +17989,32 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     const s = String(raw || '').trim();
     if (!s) return s;
     return SUBJECT_MAP[s.toLowerCase()] || s;
+  };
+  window.refreshWfBuildSubjectScope = function() {
+    const sel = document.getElementById('wf-build-subject-scope');
+    if (!sel) return;
+    const kb = (typeof v11KB !== 'undefined' && v11KB) ? v11KB : {};
+    const norm = window.normalizeInicetSubject;
+    const counts = new Map();
+    for (const f of (Array.isArray(kb.facts) ? kb.facts : [])) {
+      const s = norm(f.subject || 'General') || 'General';
+      counts.set(s, (counts.get(s) || 0) + 1);
+    }
+    for (const k of (Array.isArray(kb.knowledgeUnits) ? kb.knowledgeUnits : [])) {
+      const s = norm(k.subject || '');
+      if (s && !counts.has(s)) counts.set(s, 0);
+    }
+    const sources = Array.isArray(kb.sources) ? kb.sources : [];
+    const latestSrcSubj = sources.length ? norm(sources[sources.length - 1].subject || '') : '';
+    const activeSubj = norm(document.getElementById('v11-subject')?.value || '');
+    const prev = sel.value;
+    const sorted = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+    sel.innerHTML = `<option value="ALL">All Subjects (${(kb.facts || []).length} facts)</option>` +
+      sorted.map(s => `<option value="${s.replace(/"/g, '&quot;')}">${s} (${counts.get(s)} facts)</option>`).join('');
+    if (prev && prev !== 'ALL' && counts.has(prev)) sel.value = prev;
+    else if (latestSrcSubj && counts.has(latestSrcSubj)) sel.value = latestSrcSubj;
+    else if (activeSubj && counts.has(activeSubj)) sel.value = activeSubj;
+    else sel.value = 'ALL';
   };
 
   function migrateSubjectsOnce() {
@@ -18063,12 +18305,17 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
 <!-- Puzzle <-> Image Link Preview Modal -->
 <div id="inicet-link-preview-modal" style="display:none;position:fixed;inset:0;z-index:99992;background:rgba(2,6,23,.82);backdrop-filter:blur(5px);align-items:center;justify-content:center;padding:14px;">
   <div style="width:min(940px,96vw);max-height:88vh;display:flex;flex-direction:column;background:#0f172a;border:1px solid rgba(56,189,248,.38);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.6);overflow:hidden;">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(148,163,184,.2);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(148,163,184,.2);flex-wrap:wrap;">
       <div>
         <div style="font-size:15px;font-weight:700;color:#e2e8f0;">🔍 Puzzle ↔ Image Link Preview</div>
         <div id="ilp-summary-line" style="font-size:11.5px;color:#94a3b8;margin-top:2px;">Scan linked thumbnails side-by-side with facts. Unlink any mismatch in one tap.</div>
       </div>
-      <button type="button" class="btn" style="min-height:30px;padding:0 12px;" onclick="window.closeLinkPreviewModal()">✕ Close</button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <select id="ilp-subject-filter" class="form-control" style="width:auto;min-width:170px;min-height:30px;font-size:11.5px;margin:0;" onchange="window.renderLinkPreviewRows?.()" title="Scope preview links to a single subject or All Subjects">
+          <option value="ALL">All Subjects</option>
+        </select>
+        <button type="button" class="btn" style="min-height:30px;padding:0 12px;" onclick="window.closeLinkPreviewModal()">✕ Close</button>
+      </div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px;border-bottom:1px solid rgba(148,163,184,.16);background:rgba(15,23,42,.6);">
       <button type="button" class="btn btn-soft-cyan" data-ilp-filter="all" style="min-height:26px;font-size:11px;padding:0 10px;" onclick="window.setLinkPreviewFilter('all')">All</button>
@@ -18222,6 +18469,25 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
   window.openLinkPreviewModal = function () {
     const m = document.getElementById('inicet-link-preview-modal');
     if (!m) return;
+    const sel = document.getElementById('ilp-subject-filter');
+    if (sel) {
+      const list = (typeof getPuzzlesList === 'function') ? getPuzzlesList() : (typeof puzzles !== 'undefined' ? puzzles : []);
+      const normS = s => (window.normalizeInicetSubject ? window.normalizeInicetSubject(String(s || '').trim()) : String(s || '').trim());
+      const counts = new Map();
+      for (const p of (list || [])) {
+        const s = normS(p.subject || 'General') || 'General';
+        counts.set(s, (counts.get(s) || 0) + 1);
+      }
+      const kbSrcs = (typeof v11KB !== 'undefined' && Array.isArray(v11KB?.sources)) ? v11KB.sources : [];
+      const latestSubj = kbSrcs.length ? normS(kbSrcs[kbSrcs.length - 1].subject || '') : '';
+      const activeSubj = normS((typeof getActivePuzzle === 'function' ? getActivePuzzle()?.subject : '') || document.getElementById('v11-subject')?.value || '');
+      const sorted = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+      sel.innerHTML = `<option value="ALL">All Subjects (${(list || []).length} subtopics)</option>` +
+        sorted.map(s => `<option value="${s.replace(/"/g, '&quot;')}">${s} (${counts.get(s)})</option>`).join('');
+      if (latestSubj && counts.has(latestSubj)) sel.value = latestSubj;
+      else if (activeSubj && counts.has(activeSubj)) sel.value = activeSubj;
+      else sel.value = 'ALL';
+    }
     m.style.display = 'flex';
     window.renderLinkPreviewRows();
   };
@@ -18468,11 +18734,16 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     const sum = document.getElementById('ilp-summary-line');
     if (!box) return;
     const list = (typeof getPuzzlesList === 'function') ? getPuzzlesList() : (typeof puzzles !== 'undefined' ? puzzles : []);
+    const subjScope = document.getElementById('ilp-subject-filter')?.value || 'ALL';
+    const normSubjIlp = s => (window.normalizeInicetSubject ? window.normalizeInicetSubject(String(s || '').trim()) : String(s || '').trim()).toLowerCase();
+    const scopedList = (subjScope && subjScope !== 'ALL')
+      ? (list || []).filter(p => normSubjIlp(p.subject || 'General') === normSubjIlp(subjScope))
+      : (list || []);
     const vault = (typeof imageVaultIndex !== 'undefined' && Array.isArray(imageVaultIndex)) ? imageVaultIndex : [];
     const kbImgs = (typeof v11KB !== 'undefined' && Array.isArray(v11KB?.images)) ? v11KB.images : [];
     const imgById = (typeof imagesById !== 'undefined' && imagesById) ? imagesById : {};
     const rows = [];
-    for (const p of (list || [])) {
+    for (const p of scopedList) {
       for (const pc of (p.pieces || [])) {
         const vis = Array.isArray(pc.visualImages) ? pc.visualImages : [];
         const matchedKeys = new Set();
