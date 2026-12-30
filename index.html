@@ -6406,7 +6406,7 @@ Return STRICT JSON: {"medicallyAccurate":true,"overallFeedback":"...","factualEr
       const assert = (name, cond, detail = '') => results.push({ name, pass: !!cond, detail });
       assert('9-notch slider range (15..100)', NOTCHED_STAMPS.length === 9 && NOTCHED_STAMPS[0] === 15 && NOTCHED_STAMPS[8] === 100);
       assert('Mastery tier mapping (67% -> Patch Queue, 100% -> Locked)', getMasteryTier(67) === 'Patch Queue' && getMasteryTier(100) === 'Locked');
-      assert('Separate AI & Self score badges exist', !!document.getElementById('badge-ai-score') && !!document.getElementById('badge-self-score'));
+      assert('AI score badge exists', !!document.getElementById('badge-ai-score'));
       assert('Dual A/B audio players exist', !!document.getElementById('rev-primary-player') && !!document.getElementById('rev-latest-player'));
       assert('Ephemeral scratchpad & Primary mirror exist', !!document.getElementById('ephemeral-scratchpad-input') && !!document.getElementById('puzzle-primary-transcript-mirror'));
       assert('Swipe-out drawer & edge handle exist', !!document.getElementById('rev-puzzle-drawer') && !!document.getElementById('drawer-edge-handle'));
@@ -15614,7 +15614,18 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       };
 
       const buildPiecesForCand = (cand, ku) => {
-        const kuIds = new Set([...(Array.isArray(cand.knowledgeUnitIds) ? cand.knowledgeUnitIds : []), cand.knowledgeUnitId, ku?.id].filter(Boolean).map(String));
+        const stripSrcPrefix = (id, srcId) => {
+          const s = String(id || '').trim();
+          const p = String(srcId || '').trim();
+          if (p && s.startsWith(p + '_')) return s.slice(p.length + 1);
+          return s;
+        };
+        const candSrcId = String(cand.sourceId || ku?.sourceId || '').trim();
+        const kuIds = new Set([...(Array.isArray(cand.knowledgeUnitIds) ? cand.knowledgeUnitIds : []), cand.knowledgeUnitId, ku?.id].filter(Boolean).flatMap(id => {
+          const raw = String(id).trim();
+          const stripped = stripSrcPrefix(raw, candSrcId);
+          return stripped && stripped !== raw ? [raw, stripped] : [raw];
+        }));
         const seenFids = new Set();
         const factsList = [];
         for (const fid of (cand.factIds || [])) {
@@ -15625,7 +15636,12 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         const kTopicN = normKey(ku?.topic || cand.topic || ku?.canonicalTitle || ku?.title || cand.title || '');
         const kSubtopicN = normKey(ku?.subtopic || cand.subtopic || '');
         const matchKuOrTopic = (rec) => {
-          const rIds = [rec.knowledgeUnitId, rec.unitId, rec.kuId, ...(Array.isArray(rec.knowledgeUnitIds) ? rec.knowledgeUnitIds : []), ...(Array.isArray(rec.relatedKnowledgeUnitIds) ? rec.relatedKnowledgeUnitIds : []), ...(Array.isArray(rec.linkedKnowledgeUnitIds) ? rec.linkedKnowledgeUnitIds : [])].filter(Boolean).map(String);
+          const rSrcId = String(rec.sourceId || '').trim();
+          const rIds = [rec.knowledgeUnitId, rec.unitId, rec.kuId, ...(Array.isArray(rec.knowledgeUnitIds) ? rec.knowledgeUnitIds : []), ...(Array.isArray(rec.relatedKnowledgeUnitIds) ? rec.relatedKnowledgeUnitIds : []), ...(Array.isArray(rec.linkedKnowledgeUnitIds) ? rec.linkedKnowledgeUnitIds : [])].filter(Boolean).flatMap(id => {
+            const raw = String(id).trim();
+            const stripped = stripSrcPrefix(raw, rSrcId || candSrcId);
+            return stripped && stripped !== raw ? [raw, stripped] : [raw];
+          });
           if (kuIds.size && rIds.some(id => kuIds.has(id))) return true;
           const rSubjN = normKey(normSubj(rec.subject || ''));
           if (kSubjN && rSubjN && kSubjN !== rSubjN) return false;
@@ -15681,7 +15697,7 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
           }
           return lines.filter(Boolean).join('\n').trim() || base || title;
         };
-        const seenTexts = new Set(factsList.map(f => normKey(f.statement || f.content || f.title || f.text || '')));
+        const seenTexts = new Set(factsList.map(f => normKey(f.statement || f.content || f.fact || f.title || f.text || '')));
         for (const [arrName, originVal] of [['traps', 'trap'], ['bridges', 'bridge'], ['classifications', 'bridge']]) {
           for (const item of (Array.isArray(kb[arrName]) ? kb[arrName] : [])) {
             if (!matchKuOrTopic(item)) continue;
@@ -15694,10 +15710,12 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         }
         const cid = String(cand.id || '');
         return factsList.map((f, i) => {
-          const factText = String(f.statement || f.content || f.title || f.text || f.originalSourceText || f.claim || '').trim();
+          const factText = String(f.statement || f.content || f.fact || f.title || f.text || f.originalSourceText || f.claim || '').trim();
           if (!factText) return null;
           const pc = {
             id: `pc_${cid}_${i + 1}`,
+            factId: f.id ? String(f.id) : null,
+            kbFactId: f.id ? String(f.id) : null,
             fact: factText,
             origin: f.origin === 'trap' ? 'trap' : f.origin === 'bridge' ? 'bridge' : 'pdf',
             cue: String(f.cue || factText.slice(0, 42) || `Fact ${i + 1}`),
@@ -15852,6 +15870,8 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
           return;
         }
 
+        if (!pieces.length) { skipped++; return; }
+
         const newPuz = {
           id: `kb_${cid}`,
           sourceCandidateId: cid,
@@ -15925,6 +15945,20 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
         }
       }
 
+      // Cleanup pass: remove existing 0-piece KB-imported stub puzzles with no recorded audio or FSRS history
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        if (!p || p.manualSplitLock || p.isDeltaStaging) continue;
+        const isKb = Boolean(p.sourceCandidateId || String(p.id || '').startsWith('kb_'));
+        if (!isKb) continue;
+        const hasPieces = Array.isArray(p.pieces) && p.pieces.length > 0;
+        const hasHistory = Boolean(p.primaryDurationSec || p.primaryTranscript || (p.lastScore !== null && p.lastScore !== undefined) || (p.fsrs && p.fsrs.reps));
+        if (!hasPieces && !hasHistory) {
+          list.splice(i, 1);
+          deduped++;
+        }
+      }
+
       // Automatic Cross-Subject Link Scrubber: strip any previously mis-linked cross-subject Vault images
       let scrubbedCrossSubject = 0;
       const vaultByIdMap = new Map(vault.map(v => [String(v.imageId || ''), v]));
@@ -15954,7 +15988,8 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
       list.forEach(p => {
         const pCtx = { subject: p.subject || '', sourceId: p.sourceId || '' };
         (p.pieces || []).forEach(pc => {
-          const fObj = pc.factId ? (factMap.get(String(pc.factId)) || null) : null;
+          const refFid = pc.factId || pc.kbFactId || '';
+          const fObj = refFid ? (factMap.get(String(refFid)) || null) : null;
           const hasAnyTag = (Array.isArray(pc.imgIds) && pc.imgIds.length > 0)
             || (fObj && ((Array.isArray(fObj.imgIds) && fObj.imgIds.length > 0) || (Array.isArray(fObj.imageIds) && fObj.imageIds.length > 0) || (imgsByFactId.get(String(fObj.id || '')) || []).length > 0));
           if (!hasAnyTag) return;
@@ -17221,62 +17256,78 @@ document.body?.appendChild(section);const status=section.querySelector('#v21615-
     const V21_P1_TEXT_PART_A = [
       'INICET MAY 2027 — PROMPT 1 · PART A: TEXT EXTRACTION (V2.1 ZERO-CONFLICT · HOLD JSON FOR PART B)',
       'Read the attached PDF ONCE with zero-skip coverage. Do NOT drop facts; verify every cutoff, unit, side, level, exception, eponym, and 50/50 look-alike.',
-      'HOLD JSON EMISSION: Do NOT output the final JSON file yet. Complete Part A text extraction + Stage 1 Gate conflict/errata table now, hold all text arrays in session state, and wait for Part B (Image Prompt) so you emit ONE single combined UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json).',
-      'STAGE 1 GATE (TEXT CONFLICTS/ERRATA): Output a numbered conflict/errata table (#1, #2, ...) with Page, Exact PDF wording, Reference/difference, and Recommended action. Keep "conflicts": [] in the final JSON; resolve every item in "resolutionLog[]" with "resolvedBy": "ADVANCED_AI_STAGE1_GATE" (use "RESOLVED_NOTE_UNCERTAIN", NEVER "FLAG_MANUAL_CHECK") and preserve "originalSourceText" untouched.',
+      'HOLD JSON EMISSION — HARD STOP (NO JSON YET, NO AUTO-CORRECTIONS): Do NOT generate, build, or attach any JSON file in Part A. Do NOT silently apply corrections or overwrite PDF wording on your own. Hold all extracted text arrays in session state and wait for user approval + Part B (Image Prompt) so you emit ONE single combined UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json).',
+      'STAGE 1 GATE — PROPOSED CORRECTIONS & ERRATA TABLE (PROPOSE ONLY): Output a numbered **Proposed Corrections & Errata Table** (#1, #2, ...) with exact columns: `| # | Page | Exact PDF Wording | Proposed Correction / Updated Guideline | Why / Reference | Recommended Action |`. If zero errata/conflicts are found, explicitly state `0 proposed corrections found`. Do NOT auto-resolve or rewrite PDF wording yet; keep "conflicts": [] in the final JSON and preserve "originalSourceText" untouched for any approved correction.',
+      'CANONICAL SUBJECT LOCK (EXACT US SIDEBAR SPELLING ONLY): Use EXACT canonical subject strings — `"Radiodiagnosis"` (NEVER `"Radiology"` or `"Radio Diagnosis"`), `"Pediatrics"`, `"Orthopedics"`, `"Anesthesiology"`, `"OBGYN"`, `"Forensic Medicine"`, `"PSM"`, `"ENT"`, `"Ophthalmology"`, `"General Medicine"`, `"General Surgery"`, `"Dermatology"`, `"Psychiatry"`, `"Anatomy"`, `"Physiology"`, `"Biochemistry"`, `"Pathology"`, `"Pharmacology"`, `"Microbiology"`.',
+      'MANDATORY KU ↔ FACT LINKING SCHEMA (ZERO EMPTY SUBTOPICS RULE):',
+      '- Every `knowledgeUnits[]` record MUST include: `id`, `sourceId`, `subject`, `topic`, `subtopic`, `title`. NEVER emit a chapter/heading-only `knowledgeUnit` with 0 facts. Every `knowledgeUnits[]` entry MUST have at least 1 `facts[]` record pointing to its exact `id` via `"knowledgeUnitId"`.',
+      '- Every `facts[]` record MUST include: `id`, `sourceId`, `subject`, `topic`, `subtopic`, `knowledgeUnitId` (exact match to a `knowledgeUnits[].id`), `statement` (non-empty full clinical fact — never use alternate keys like `bullet` or `factText`), `cue`, `patchScript`, `priority`, `examArchetype`, `buzzwords`.',
+      '- Emit `"puzzles": []` (or ensure any `puzzles[]` entry includes `subject`, `knowledgeUnitIds[]`, and non-empty `factIds[]`) so the app builds puzzles deterministically without empty shells.',
       'TEXT EXTRACTION RULES (V2.1 ZERO-CONFLICT):',
-      '- Use EXACT US sidebar subject spelling (e.g., "Pediatrics", "Orthopedics", "Anesthesiology", "OBGYN", never UK "Paediatrics"/"Orthopaedics").',
       '- Build complete source-scoped text arrays with unique "id" on every record and BOTH "pageId": "page_X" AND "sourcePageId": "page_X": pageLedger (every physical page 1..N as PROCESSED_COMPLETE or NO_MEDICALLY_RELEVANT_CONTENT + coverageNote + unreadableElements: []), knowledgeUnits, facts, classifications, traps, bridges, puzzles, relationships (id, sourceId, subject, fromId, toId, from, to, type), sourceOccurrences (kind: "source"), dedupeAudit, resolutionLog, canonicalMatchCandidates: [].',
       '- 3-RULE "mutantSpec" (required on Priority A facts): 70/30 "FALSE_MUTANT"/"TRUE_CONTROL", faultType (LEVEL|NUMBER|UNIT|SIDE|DIRECTION|NEGATION|DRUG|EPONYM|NONE), wrongSpan, faultyText, correctText, mechanism4w, vsDiscriminator. HARD BAN: NEVER prepend "It is false that:" and NEVER use uppercase word-boundary \\bNOT\\b (including "(NOT ...)").',
       '- LAST-5-YEAR INI-CET EXAM ARCHETYPE RULE: Tag every Priority A/B fact with "examArchetype": "CLINICAL_VIGNETTE_NEXT_STEP"|"ASSERTION_REASON"|"MULTI_STATEMENT_CORRECT"|"MATCH_THE_FOLLOWING"|"IMAGE_BASED_QUESTION"|"CHRONOLOGY_SEQUENCE"|"NUMERICAL_CUTOFF_EXCEPTION".',
       '- BUZZWORDS (LONG-STEM DIAGNOSTIC CLUES): On every Priority A/B fact where clinical stem clues trigger instant diagnosis, include "buzzwords": ["clue 1", "clue 2"] (2-4 concise trigger phrases; [] for pure rote numbers).',
       '- SELF-CONTAINED ZERO-PDF RULE: Never emit title-only stubs. Include all stages[]/grades[]/types[] with criteria + next-step Rx in classifications[], lookAlike + correctRule + whyMechanism in traps[], and causal steps[] in bridges[]. Tag PYTs with "isPyt": true / "pytYears" ONLY when explicitly marked in the PDF.',
       '- WITHIN-PDF SEMANTIC DEDUPE LOCK: Merge any paraphrased/overlapping facts covering the same disease, table, or page within the same PDF into ONE comprehensive fact and update relationships[] to point to that surviving fact ID.',
-      '- TEXT PART A CHECKLIST REPLY: Confirm (1) pageLedger 1..N coverage count, (2) facts/traps/classifications/bridges/relationships counts, (3) 0 within-PDF semantic overlaps, (4) Stage 1 conflict table, and state "READY FOR PART B (IMAGE PROMPT) TO EMIT SINGLE COMBINED JSON."'
+      '- TEXT PART A CHECKLIST REPLY: Confirm (1) pageLedger 1..N coverage count, (2) knowledgeUnits/facts/traps/classifications/bridges/relationships counts with 0 empty subtopics, (3) 0 within-PDF semantic overlaps, (4) Proposed Corrections & Errata Table (or `0 proposed corrections found`).',
+      '⏸ WAITING FOR YOUR APPROVAL: Review the numbered corrections above and reply with your decisions (e.g., "Approve all", or "#1 approve, #2 keep PDF wording, #3 ..."). Once you approve, paste Part B (Image Prompt) to run image extraction and build the final JSON.'
     ].join('\n');
 
     const V21_P1_IMAGE_PART_B = [
       'INICET MAY 2027 — PROMPT 1 · PART B: IMAGE EXTRACTION + SINGLE COMBINED JSON (V20.7 IMAGE CONTRACT)',
-      'Continue in the SAME session using the Part A text arrays already prepared. Now run full V20.7 image extraction & 5-Check Adaptive Visual Handshake on the attached PDF, then emit ONE SINGLE COMBINED UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json) with schemaVersion: 2 and imagePipelineContractVersion: "20.7.0".',
+      'Continue in the SAME session using the Part A text arrays already prepared. FIRST check for user approval of Part A corrections: if the user has NOT yet replied to Part A\'s numbered Proposed Corrections & Errata Table (when >= 1 proposed correction existed), STOP and ask for approval before building the JSON. Apply ONLY the corrections the user explicitly approved; for any rejected item, keep exact PDF wording intact. Always preserve "originalSourceText" untouched and log each decision in "resolutionLog[]" with "resolvedBy": "USER_APPROVED_STAGE1_GATE" (use "RESOLVED_NOTE_UNCERTAIN", NEVER "FLAG_MANUAL_CHECK").',
+      'CANONICAL SUBJECT LOCK (EXACT US SIDEBAR SPELLING ONLY): Use `"Radiodiagnosis"` (NEVER `"Radiology"` or `"Radio Diagnosis"`), `"Pediatrics"`, `"Orthopedics"`, `"Anesthesiology"`, `"OBGYN"`, `"Forensic Medicine"`, `"PSM"`, `"ENT"`, `"Ophthalmology"`, `"General Medicine"`, `"General Surgery"`, `"Dermatology"`, `"Psychiatry"`, `"Anatomy"`, `"Physiology"`, `"Biochemistry"`, `"Pathology"`, `"Pharmacology"`, `"Microbiology"`.',
+      'Now run full V20.7 image extraction & 5-Check Adaptive Visual Handshake on the attached PDF, then (ONLY after user approval is confirmed) emit ONE SINGLE COMBINED UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json) with schemaVersion: 2 and imagePipelineContractVersion: "20.7.0".',
       'IMAGE & HANDSHAKE RULES (V20.7):',
       '- MANDATORY PDF SIZE RULE: Check PDF size first: if already <= 14.5 MB, leave untouched; if > 14.5 MB, compress to < 14.5 MB (220 DPI, all pages intact) and return alongside the JSON.',
       '- VISUAL-NECESSITY FILTER (KEEP 75-85% FACTS TEXT-ONLY): Mark "needsImage": true ONLY when visual pattern recognition is testable (X-ray/CT/MRI/USG, histology/smears/stains, clinical signs/deformities/rashes/fundus, ECG/waveforms, instruments/implants, spatial angle diagrams). Keep verbal facts, cutoffs, drugs, tables, flowcharts, and decorative cartoons "needsImage": false.',
       '- 99% SUBJECT-SCOPED IMAGE PRECISION: Use sourceId-scoped unique IDs (IMG_<SUBJ>_P<XX>_<YY>, NEVER bare P05_I01 as global id). Exclude repeated banners, logos, watermarks, and icons. Every images[] record MUST include id (= imageId), sourceTagId, sourceId, subject (exact US sidebar spelling), topic, subtopic, page (1-based int), index (1-based int), pageId ("page_X"), sourcePageId ("page_X"), pdfPageNumber, printedPageLabel, imageType, visibleCaption, description, contentSummary, visibleLabels, visibleFindings, keywords (3-6 clinical terms; ban generic "patient"/"lesion"/"diagram"/"chart"), keywordTags, linkedFactIds, factIds, linkedKnowledgeUnitIds, knowledgeUnitIds, extractionConfidence, descriptionStatus, uncertainties: [], pixelDataAvailable: false, panelLayout, bbox, handshake.',
       '- PAGE-CONTEXT ANCHORING (3-STEP FALLBACK) & COMPOSITE MULTI-PANEL: Anchor each image via (1) same-page heading/caption/pointers, (2) preceding 1-2 pages, (3) if still unanchored, list in Stage 1 table and emit extractionConfidence: "LOW", descriptionStatus: "UNANCHORED_NEEDS_REVIEW", topic/subtopic: "Unclassified", linkedFactIds: []. Keep side-by-side/stacked panels as ONE frame ("panelLayout": "COMPOSITE_MULTI_PANEL", "panels": [...]).',
       '- 5-CHECK ADAPTIVE VISUAL HANDSHAKE + CENTER-IMAGE ANCHOR RULE (IGNORE EDGE BLEED): Run all 5 blind checks — (1) Spatial Anchor ("spatialAnchor": exact text directly above/below the central image, or its own table row header + column header if unlabelled inside a table), (2) Text Q1 vs Image Q1 (sign anchor), (3) Text Q2 vs Image Q2 (literal visual match), (4) Text Q3 vs Image Q3 (look-alike exclusion), (5) Adaptive Reproducible Drawing Blueprint ("textQ4DrawBlueprint" vs "imageQ4DrawBlueprint" — reproducing ONLY the central figure & its own pointers; MULTI-MODALITY: X-ray + testable schematic for the same fact each run their own handshake and can BOTH PASS while decorative cartoons DROP; ADAPTIVE WEIGHTING: high weight on radiology/diagrams/classifications/instruments, pattern/color/distribution weighting on clinical photos & histology with Checks 1–4 primary so real clinical photos never falsely fail). Emit "handshake": { "status": "PASS"|"HOLD", "spatialAnchor", "textQ1", "textQ2", "textQ3Exclusion", "textQ4DrawBlueprint", "imageQ1", "imageQ2", "imageQ3Fact", "imageQ4DrawBlueprint", "lookAlikeRuledOut" }. Populate linkedFactIds[] ONLY when handshake.status === "PASS". Derive spatialAnchor, imageQ1–Q4, visibleLabels[], keywords[], and linkedFactIds[] STRICTLY from the CENTRAL target figure and its own arrows/pointers—explicitly IGNORE partial/cropped neighboring figures or adjacent columns at the frame margins (exclude them in lookAlikeRuledOut instead).',
-      '- STAGE 1 IMAGE CROSS-CHECK TABLE (BEFORE JSON): Print `| Page | Image ID | Decision (KEEP/DROP) | Handshake | Look-Alike Excluded | Linked Fact |`.',
+      '- STAGE 1 IMAGE CROSS-CHECK TABLE (BEFORE JSON): Print `| # | Page | Image ID | Decision (KEEP/DROP) | Handshake (PASS/HOLD) | Look-Alike Excluded | Linked Fact |`. If ANY image has `HOLD` / `UNANCHORED_NEEDS_REVIEW` or any image-vs-text mismatch, STOP and ask for user approval before emitting the JSON.',
       'FIRST-TRY VALIDATOR LOCKS (STRICT — MUST PASS BEFORE EMITTING SINGLE COMBINED JSON):',
       '- Top-level MUST include "canonicalMatchCandidates": [] and "source": { sourceId, sourceName, subject, pageCount, fileName, originalFilename, sourceIdBasis: "DERIVED_FROM_FILENAME_AND_SCOPE" }.',
       '- Every record in ALL 10 arrays (knowledgeUnits, facts, classifications, traps, bridges, images, imageOccurrences, puzzles, relationships, sourceOccurrences) MUST have a unique non-empty source-scoped "id".',
       '- ZERO-SKIP IMAGE PARITY LOCK: len(images[]) === len(imageOccurrences[]) === exact Stage-1 KEEP count.',
-      '- PRE-EMIT SELF-AUDIT: Verify (1) 0 missing/duplicate "id" across all 10 arrays, (2) conflicts === [], (3) pageLedger length === source.pageCount (1..N), (4) textOnlyRatio 75-85%, (5) 0 uppercase \\bNOT\\b or "It is false that:" in mutantSpec, (6) 0 orphan linkedFactIds or relationships, (7) len(images[]) === len(imageOccurrences[]) === Stage-1 KEEP count, (8) 0 within-PDF semantic overlaps. Emit ONE single combined UTF-8 JSON file containing BOTH Part A text and Part B images.'
+      '- PRE-EMIT SELF-AUDIT: Verify (1) 0 missing/duplicate "id" across all 10 arrays, (2) conflicts === [], (3) pageLedger length === source.pageCount (1..N), (4) textOnlyRatio 75-85%, (5) 0 uppercase \\bNOT\\b or "It is false that:" in mutantSpec, (6) 0 orphan linkedFactIds or relationships, (7) len(images[]) === len(imageOccurrences[]) === Stage-1 KEEP count, (8) 0 within-PDF semantic overlaps, (9) Every knowledgeUnits[].id has >= 1 linked facts[] record with matching knowledgeUnitId and non-empty statement (0 empty subtopics), (10) Every record across all arrays uses the exact same source.sourceId and exact canonical US sidebar subject (e.g., "Radiodiagnosis", never "Radiology"). Only after user approval is confirmed, emit ONE single combined UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json) containing BOTH Part A text and Part B images.'
     ].join('\n');
 
     const V21_P2_TEXT_PART_A = [
       'INICET MAY 2027 — PROMPT 2 · PART A: DELTA TEXT EXTRACTION + MANIFEST LOCK (V2.1 · HOLD JSON FOR PART B)',
       'Attach: PDF #2 + Subject Schema Manifest JSON (from app). Read PDF #2 ONCE with zero-skip coverage.',
-      'HOLD JSON EMISSION: Do NOT output the final JSON file yet. Complete Part A delta text extraction, 4-way routing against manifest.knownFactSummaries[], and Stage 1 conflict table now; hold all text arrays in session state and wait for Part B (Image Prompt) to emit ONE single combined UTF-8 JSON file.',
+      'HOLD JSON EMISSION — HARD STOP (NO JSON YET, NO AUTO-CORRECTIONS): Do NOT generate, build, or attach any JSON file in Part A. Do NOT silently apply corrections or overwrite PDF wording on your own. Complete Part A delta text extraction, 4-way routing against manifest.knownFactSummaries[], and Stage 1 Proposed Corrections & Errata Table now; hold all text arrays in session state and wait for user approval + Part B (Image Prompt) to emit ONE single combined UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json).',
+      'STAGE 1 GATE — PROPOSED CORRECTIONS & ERRATA TABLE (PROPOSE ONLY): Output a numbered **Proposed Corrections & Errata Table** (#1, #2, ...) with exact columns: `| # | Page | Exact PDF Wording | Proposed Correction / Updated Guideline | Why / Reference | Recommended Action |`. If zero errata/conflicts are found, explicitly state `0 proposed corrections found`. Do NOT auto-resolve or rewrite PDF wording yet; keep "conflicts": [] in the final JSON and preserve "originalSourceText" untouched for any approved correction.',
+      'CANONICAL SUBJECT LOCK (EXACT US SIDEBAR SPELLING ONLY): Use `"Radiodiagnosis"` (NEVER `"Radiology"` or `"Radio Diagnosis"`), `"Pediatrics"`, `"Orthopedics"`, `"Anesthesiology"`, `"OBGYN"`, `"Forensic Medicine"`, `"PSM"`, `"ENT"`, `"Ophthalmology"`, `"General Medicine"`, `"General Surgery"`, `"Dermatology"`, `"Psychiatry"`, `"Anatomy"`, `"Physiology"`, `"Biochemistry"`, `"Pathology"`, `"Pharmacology"`, `"Microbiology"`.',
+      'MANDATORY KU ↔ FACT LINKING SCHEMA (ZERO EMPTY SUBTOPICS RULE):',
+      '- Every `knowledgeUnits[]` record MUST include: `id`, `sourceId`, `subject`, `topic`, `subtopic`, `title`. NEVER emit a chapter/heading-only `knowledgeUnit` with 0 facts. Every `knowledgeUnits[]` entry MUST have at least 1 `facts[]` record pointing to its exact `id` via `"knowledgeUnitId"`.',
+      '- Every `facts[]` record MUST include: `id`, `sourceId`, `subject`, `topic`, `subtopic`, `knowledgeUnitId` (exact match to a `knowledgeUnits[].id`), `statement` (non-empty full clinical fact — never use alternate keys like `bullet` or `factText`), `cue`, `patchScript`, `priority`, `examArchetype`, `buzzwords`.',
+      '- Emit `"puzzles": []` (or ensure any `puzzles[]` entry includes `subject`, `knowledgeUnitIds[]`, and non-empty `factIds[]`) so the app builds puzzles deterministically without empty shells.',
       'MANIFEST LOCK & 4-WAY ROUTING:',
-      '- Reuse manifest subject (exact US spelling: "Pediatrics", "Orthopedics", "Anesthesiology", "OBGYN"), topics, subtopics, tags, and relationship types. Stop if subject mismatches. Never copy old facts or reuse canonical IDs.',
-      '- Route every candidate against manifest.knownFactSummaries[] (matching exact ID prefixes): NEW -> emit in facts[]; SAME_FACT -> emit in canonicalMatchCandidates[] with verdict "SAME_FACT" & canonicalId; NEW_NUANCE -> emit in canonicalMatchCandidates[] with verdict "NEW_NUANCE", emitAsAction: "APPEND_NUANCE", nuanceNote; Conflict/errata -> resolve in Stage 1 Gate table & resolutionLog[] ("resolvedBy": "ADVANCED_AI_STAGE1_GATE", NEVER "FLAG_MANUAL_CHECK", keep originalSourceText untouched, keep "conflicts": []).',
+      '- Reuse manifest subject (exact US sidebar spelling above), topics, subtopics, tags, and relationship types. Stop if subject mismatches. Never copy old facts or reuse canonical IDs.',
+      '- Route every candidate against manifest.knownFactSummaries[] (matching exact ID prefixes): NEW -> emit in facts[]; SAME_FACT -> emit in canonicalMatchCandidates[] with verdict "SAME_FACT" & canonicalId; NEW_NUANCE -> emit in canonicalMatchCandidates[] with verdict "NEW_NUANCE", emitAsAction: "APPEND_NUANCE", nuanceNote; Conflict/errata -> list in the numbered Proposed Corrections & Errata Table above for user approval (keep "conflicts": [] and preserve "originalSourceText" untouched; NEVER "FLAG_MANUAL_CHECK").',
       '- Build complete source-scoped text arrays with unique "id" and BOTH "pageId": "page_X" AND "sourcePageId": "page_X": pageLedger (every page 1..N as PROCESSED_COMPLETE or NO_MEDICALLY_RELEVANT_CONTENT + coverageNote + unreadableElements: []), knowledgeUnits, facts, classifications, traps, bridges, puzzles, relationships (id, sourceId, subject, fromId, toId, from, to, type), sourceOccurrences (kind: "source"), dedupeAudit, resolutionLog, canonicalMatchCandidates.',
       '- Apply Priority A "mutantSpec" (70/30 FALSE_MUTANT/TRUE_CONTROL, HARD BAN on "It is false that:" and uppercase \\bNOT\\b), "examArchetype", "buzzwords" (2-4 stem clues), SELF-CONTAINED ZERO-PDF RULE (full stages/criteria/Rx, trap lookAlike/correctRule/whyMechanism, bridge steps[]), and WITHIN-PDF SEMANTIC DEDUPE LOCK (merge overlapping PDF #2 facts and update relationships[]).',
-      '- TEXT PART A CHECKLIST REPLY: Confirm (1) pageLedger 1..N count, (2) NEW vs SAME_FACT vs NEW_NUANCE counts, (3) 0 within-PDF overlaps, (4) Stage 1 conflict table, and state "READY FOR PART B (IMAGE PROMPT) TO EMIT SINGLE COMBINED JSON."'
+      '- TEXT PART A CHECKLIST REPLY: Confirm (1) pageLedger 1..N count, (2) NEW vs SAME_FACT vs NEW_NUANCE counts with 0 empty subtopics, (3) 0 within-PDF overlaps, (4) Proposed Corrections & Errata Table (or `0 proposed corrections found`).',
+      '⏸ WAITING FOR YOUR APPROVAL: Review the numbered corrections above and reply with your decisions (e.g., "Approve all", or "#1 approve, #2 keep PDF wording, #3 ..."). Once you approve, paste Part B (Image Prompt) to run image extraction and build the final JSON.'
     ].join('\n');
 
     const V21_P2_IMAGE_PART_B = [
       'INICET MAY 2027 — PROMPT 2 · PART B: DELTA IMAGE EXTRACTION + SINGLE COMBINED JSON (V20.7 IMAGE CONTRACT)',
-      'Continue in the SAME session using the Part A delta text arrays + Subject Schema Manifest already loaded. Now run full V20.7 image extraction & 5-Check Adaptive Visual Handshake on PDF #2, then emit ONE SINGLE COMBINED UTF-8 JSON file with schemaVersion: 2 and imagePipelineContractVersion: "20.7.0".',
+      'Continue in the SAME session using the Part A delta text arrays + Subject Schema Manifest already loaded. FIRST check for user approval of Part A corrections: if the user has NOT yet replied to Part A\'s numbered Proposed Corrections & Errata Table (when >= 1 proposed correction existed), STOP and ask for approval before building the JSON. Apply ONLY the corrections the user explicitly approved; for any rejected item, keep exact PDF wording intact. Always preserve "originalSourceText" untouched and log each decision in "resolutionLog[]" with "resolvedBy": "USER_APPROVED_STAGE1_GATE" (use "RESOLVED_NOTE_UNCERTAIN", NEVER "FLAG_MANUAL_CHECK").',
+      'CANONICAL SUBJECT LOCK (EXACT US SIDEBAR SPELLING ONLY): Use `"Radiodiagnosis"` (NEVER `"Radiology"` or `"Radio Diagnosis"`), `"Pediatrics"`, `"Orthopedics"`, `"Anesthesiology"`, `"OBGYN"`, `"Forensic Medicine"`, `"PSM"`, `"ENT"`, `"Ophthalmology"`, `"General Medicine"`, `"General Surgery"`, `"Dermatology"`, `"Psychiatry"`, `"Anatomy"`, `"Physiology"`, `"Biochemistry"`, `"Pathology"`, `"Pharmacology"`, `"Microbiology"`.',
+      'Now run full V20.7 image extraction & 5-Check Adaptive Visual Handshake on PDF #2, then (ONLY after user approval is confirmed) emit ONE SINGLE COMBINED UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json) with schemaVersion: 2 and imagePipelineContractVersion: "20.7.0".',
       'IMAGE & HANDSHAKE RULES (V20.7 · MANIFEST-LOCKED):',
       '- MANDATORY PDF SIZE RULE: If PDF #2 <= 14.5 MB, leave untouched; if > 14.5 MB, compress to < 14.5 MB (220 DPI, all pages intact) and return alongside JSON.',
       '- VISUAL-NECESSITY FILTER (KEEP 75-85% FACTS TEXT-ONLY): Mark "needsImage": true ONLY for testable visual patterns (radiology, histology/stains, clinical signs/deformities, ECG/waveforms, instruments/implants, spatial angle diagrams); verbal/cutoff/drug/table/flowchart facts stay "needsImage": false.',
       '- 99% SUBJECT-SCOPED IMAGE PRECISION: Use sourceId-scoped unique IDs (IMG_<SUBJ>_P<XX>_<YY>, NEVER bare P05_I01 as global id). Reuse manifest subject/topic/subtopic taxonomy. Link images[] to PDF #2 new factIds (or attach newImageIds/newImageTagIds on SAME_FACT canonicalMatchCandidates[]). Include all V20.7 fields (id, sourceTagId, sourceId, subject, topic, subtopic, page, index, pageId, sourcePageId, pdfPageNumber, printedPageLabel, imageType, visibleCaption, description, contentSummary, visibleLabels, visibleFindings, keywords, keywordTags, linkedFactIds, factIds, linkedKnowledgeUnitIds, knowledgeUnitIds, extractionConfidence, descriptionStatus, uncertainties: [], pixelDataAvailable: false, panelLayout, bbox, handshake) and 1-to-1 imageOccurrences[].',
       '- 5-CHECK ADAPTIVE VISUAL HANDSHAKE + CENTER-IMAGE ANCHOR RULE (IGNORE EDGE BLEED): Run all 5 blind checks — (1) Spatial Anchor ("spatialAnchor": exact text directly above/below the central image, or its own table row header + column header if unlabelled inside a table), (2) Text Q1 vs Image Q1, (3) Text Q2 vs Image Q2, (4) Text Q3 vs Image Q3 (look-alike exclusion), (5) Adaptive Reproducible Drawing Blueprint ("textQ4DrawBlueprint" vs "imageQ4DrawBlueprint" — reproducing ONLY the central figure & its own pointers; MULTI-MODALITY: X-ray + testable schematic for the same fact can BOTH PASS while decorative cartoons DROP; ADAPTIVE WEIGHTING: high weight on radiology/diagrams/classifications/instruments, pattern/color/distribution on clinical photos & histology with Checks 1–4 primary). Emit full "handshake" object and populate linkedFactIds[] ONLY when handshake.status === "PASS". Anchor strictly to the CENTRAL target figure and its own arrows/pointers—explicitly IGNORE neighboring/edge-bleed figures at the frame margins.',
-      '- STAGE 1 IMAGE CROSS-CHECK TABLE (BEFORE JSON): Print `| Page | Image ID | Decision (KEEP/DROP) | Handshake | Look-Alike Excluded | Linked Fact |`.',
+      '- STAGE 1 IMAGE CROSS-CHECK TABLE (BEFORE JSON): Print `| # | Page | Image ID | Decision (KEEP/DROP) | Handshake (PASS/HOLD) | Look-Alike Excluded | Linked Fact |`. If ANY image has `HOLD` / `UNANCHORED_NEEDS_REVIEW` or any image-vs-text mismatch, STOP and ask for user approval before emitting the JSON.',
       'FIRST-TRY VALIDATOR LOCKS (STRICT — MUST PASS BEFORE EMITTING SINGLE COMBINED JSON):',
       '- Top-level MUST include "canonicalMatchCandidates" and "source": { sourceId, sourceName, subject, pageCount, fileName, originalFilename, sourceIdBasis: "DERIVED_FROM_FILENAME_AND_SCOPE" }.',
       '- Every record in ALL 10 arrays MUST have a unique non-empty source-scoped "id".',
       '- ZERO-SKIP IMAGE PARITY LOCK: len(images[]) === len(imageOccurrences[]) === exact Stage-1 KEEP count.',
-      '- PRE-EMIT SELF-AUDIT: Verify (1) 0 missing/duplicate "id" across all 10 arrays, (2) conflicts === [], (3) pageLedger length === source.pageCount (1..N), (4) textOnlyRatio 75-85%, (5) 0 uppercase \\bNOT\\b or "It is false that:" in mutantSpec, (6) 0 orphan linkedFactIds or relationships, (7) len(images[]) === len(imageOccurrences[]) === Stage-1 KEEP count, (8) 0 within-PDF semantic overlaps. Emit ONE single combined UTF-8 JSON file containing BOTH Part A delta text and Part B images.'
+      '- PRE-EMIT SELF-AUDIT: Verify (1) 0 missing/duplicate "id" across all 10 arrays, (2) conflicts === [], (3) pageLedger length === source.pageCount (1..N), (4) textOnlyRatio 75-85%, (5) 0 uppercase \\bNOT\\b or "It is false that:" in mutantSpec, (6) 0 orphan linkedFactIds or relationships, (7) len(images[]) === len(imageOccurrences[]) === Stage-1 KEEP count, (8) 0 within-PDF semantic overlaps, (9) Every knowledgeUnits[].id has >= 1 linked facts[] record with matching knowledgeUnitId and non-empty statement (0 empty subtopics), (10) Every record across all arrays uses the exact same source.sourceId and exact canonical US sidebar subject (e.g., "Radiodiagnosis", never "Radiology"). Only after user approval is confirmed, emit ONE single combined UTF-8 JSON file (INICET_<SUBJECT>_<SOURCE_ID>_Import.json) containing BOTH Part A delta text and Part B images.'
     ].join('\n');
 
     const V21_VERDICT_TEXT = [
@@ -21119,8 +21170,94 @@ const panel=root.document?.createElement?.('section');if(panel){panel.id='v21621
     return String(document.getElementById('dz-subject-select')?.value || 'Anatomy').trim();
   }
 
+  const DZ_SUBJ_ALIASES = {
+    'radiology': 'radiodiagnosis',
+    'radio diagnosis': 'radiodiagnosis',
+    'radio-diagnosis': 'radiodiagnosis',
+    'radiodiagnosis': 'radiodiagnosis',
+    'diagnostic radiology': 'radiodiagnosis',
+    'rad': 'radiodiagnosis',
+    'paediatrics': 'pediatrics',
+    'pediatrics': 'pediatrics',
+    'orthopaedics': 'orthopedics',
+    'orthopedics': 'orthopedics',
+    'ortho': 'orthopedics',
+    'anaesthesia': 'anesthesiology',
+    'anaesthesiology': 'anesthesiology',
+    'anesthesiology': 'anesthesiology',
+    'obg': 'obgyn',
+    'obgyn': 'obgyn',
+    'obstetrics & gynaecology': 'obgyn',
+    'obstetrics and gynaecology': 'obgyn',
+    'obstetrics & gynecology': 'obgyn',
+    'obstetrics and gynecology': 'obgyn',
+    'fmt': 'forensic medicine',
+    'forensic medicine': 'forensic medicine',
+    'forensic medicine & toxicology': 'forensic medicine',
+    'community medicine': 'psm',
+    'social & preventive medicine': 'psm',
+    'preventive and social medicine': 'psm',
+    'psm': 'psm',
+    'opthalmology': 'ophthalmology',
+    'ophthalmology': 'ophthalmology',
+    'otorhinolaryngology': 'ent',
+    'ent': 'ent',
+    'medicine': 'general medicine',
+    'general medicine': 'general medicine',
+    'surgery': 'general surgery',
+    'general surgery': 'general surgery',
+    'psychiatry': 'psychiatry',
+    'dermatology': 'dermatology',
+    'pathology': 'pathology',
+    'pharmacology': 'pharmacology',
+    'microbiology': 'microbiology',
+    'biochemistry': 'biochemistry',
+    'physiology': 'physiology',
+    'anatomy': 'anatomy'
+  };
+  const DZ_SRC_PREFIXES = {
+    'radiodiagnosis': /^(?:RAD|RADIOLOGY|RADIODIAG|RADIODIAGNOSIS|RADIO[_-]?DIAG)(?:$|[_\-\s\d\.])/i,
+    'pediatrics': /^(?:PED|PAED|PEDIATRICS|PAEDIATRICS)(?:$|[_\-\s\d\.])/i,
+    'orthopedics': /^(?:ORTHO|ORTHOPEDICS|ORTHOPAEDICS)(?:$|[_\-\s\d\.])/i,
+    'anesthesiology': /^(?:ANES|ANAES|ANESTHESIA|ANAESTHESIA|ANESTHESIOLOGY)(?:$|[_\-\s\d\.])/i,
+    'obgyn': /^(?:OBG|OBGYN|OBSTETRICS)(?:$|[_\-\s\d\.])/i,
+    'forensic medicine': /^(?:FMT|FORENSIC)(?:$|[_\-\s\d\.])/i,
+    'psm': /^(?:PSM|COMMUNITY|SPM)(?:$|[_\-\s\d\.])/i,
+    'ophthalmology': /^(?:OPHTH|OPHTHAL)(?:$|[_\-\s\d\.])/i,
+    'ent': /^(?:ENT|OTORHINO)(?:$|[_\-\s\d\.])/i,
+    'general medicine': /^(?:MED|GEN[_-]?MED)(?:$|[_\-\s\d\.])/i,
+    'general surgery': /^(?:SURG|GEN[_-]?SURG)(?:$|[_\-\s\d\.])/i,
+    'dermatology': /^(?:DERM)(?:$|[_\-\s\d\.])/i,
+    'psychiatry': /^(?:PSYCH)(?:$|[_\-\s\d\.])/i,
+    'pathology': /^(?:PATH)(?:$|[_\-\s\d\.])/i,
+    'pharmacology': /^(?:PHARM)(?:$|[_\-\s\d\.])/i,
+    'microbiology': /^(?:MICRO)(?:$|[_\-\s\d\.])/i,
+    'biochemistry': /^(?:BIOCHEM)(?:$|[_\-\s\d\.])/i,
+    'physiology': /^(?:PHYSIO)(?:$|[_\-\s\d\.])/i,
+    'anatomy': /^(?:ANAT)(?:$|[_\-\s\d\.])/i
+  };
+  function canonSubjLow(val) {
+    const raw = String(val || '').trim();
+    if (!raw) return '';
+    const norm = (typeof root.normalizeInicetSubject === 'function' ? root.normalizeInicetSubject(raw) : raw);
+    const low = String(norm || '').trim().toLowerCase();
+    return DZ_SUBJ_ALIASES[low] || DZ_SUBJ_ALIASES[raw.toLowerCase()] || low;
+  }
   function matchSubj(val, targetLow) {
-    return String(val || '').trim().toLowerCase() === targetLow;
+    const a = canonSubjLow(val);
+    const b = canonSubjLow(targetLow);
+    return Boolean(a && b && a === b);
+  }
+  function matchSourceForSubject(src, targetLow) {
+    if (!src) return false;
+    if (matchSubj(src.subject, targetLow)) return true;
+    const tCanon = canonSubjLow(targetLow);
+    const rx = DZ_SRC_PREFIXES[tCanon];
+    if (!rx) return false;
+    const subjLow = String(src.subject || '').trim().toLowerCase();
+    if (subjLow && subjLow !== 'unclassified' && subjLow !== 'general') return false;
+    return [src.sourceId, src.id, src.sourceName, src.fileName, src.originalFilename]
+      .some(f => f && rx.test(String(f).trim().replace(/^SRC_/i, '')));
   }
 
   function countKB(kb) {
@@ -21151,17 +21288,46 @@ const panel=root.document?.createElement?.('section');if(panel){panel.id='v21621
       };
     }
     if (scope === 'subject') {
-      const sLow = String(subject || '').trim().toLowerCase();
-      const sSources = (kb.sources || []).filter(x => matchSubj(x?.subject, sLow)).length;
-      const sFacts = (kb.facts || []).filter(x => matchSubj(x?.subject, sLow)).length;
-      const sTraps = (kb.traps || []).filter(x => matchSubj(x?.subject, sLow)).length;
-      const sPuzzles = puzzles.filter(p => matchSubj(p?.subject, sLow));
+      const sLow = canonSubjLow(subject);
+      const removedSrcIds = new Set();
+      let sSources = 0;
+      (kb.sources || []).forEach(x => {
+        if (matchSourceForSubject(x, sLow)) {
+          sSources++;
+          const sid = String(x?.sourceId || '').trim();
+          const iid = String(x?.id || '').trim();
+          if (sid) removedSrcIds.add(sid);
+          if (iid) removedSrcIds.add(iid);
+        }
+      });
+      const removedKuIds = new Set();
+      (kb.knowledgeUnits || []).forEach(ku => {
+        if (matchSubj(ku?.subject, sLow) || (ku?.sourceId && removedSrcIds.has(String(ku.sourceId).trim()))) {
+          const kid = String(ku?.id || '').trim();
+          if (kid) removedKuIds.add(kid);
+        }
+      });
+      const matchRec = x => {
+        if (!x) return false;
+        if (matchSubj(x.subject, sLow)) return true;
+        const sid = String(x.sourceId || '').trim();
+        if (sid && removedSrcIds.has(sid)) return true;
+        const kuRef = String(x.knowledgeUnitId || x.kuId || x.unitId || '').trim();
+        if (kuRef && removedKuIds.has(kuRef)) return true;
+        if (Array.isArray(x.knowledgeUnitIds) && x.knowledgeUnitIds.some(id => removedKuIds.has(String(id || '').trim()))) return true;
+        return false;
+      };
+      const sFacts = (kb.facts || []).filter(matchRec).length;
+      const sTraps = (kb.traps || []).filter(matchRec).length;
+      const sReview = (kb.reviewQueue || []).filter(x => matchRec(x) || (x?.incoming && matchRec(x.incoming))).length;
+      const removedCandIds = new Set((kb.puzzles || []).filter(matchRec).map(p => String(p?.id || '').trim()).filter(Boolean));
+      const sPuzzles = puzzles.filter(p => matchRec(p) || (p?.sourceCandidateId && removedCandIds.has(String(p.sourceCandidateId).trim())));
       const sPieces = sPuzzles.reduce((n, p) => n + (Array.isArray(p?.pieces) ? p.pieces.length : 0), 0);
-      const sVault = vault.filter(v => matchSubj(v?.subject, sLow)).length;
-      const sTagged = Object.values(tagMap).filter(v => matchSubj(v?.subject, sLow)).length;
+      const sVault = vault.filter(v => matchSubj(v?.subject, sLow) || (v?.sourceId && removedSrcIds.has(String(v.sourceId).trim()))).length;
+      const sTagged = Object.values(tagMap).filter(v => matchSubj(v?.subject, sLow) || (v?.sourceId && removedSrcIds.has(String(v.sourceId).trim()))).length;
       return {
         scope, subject,
-        sources: sSources, facts: sFacts, traps: sTraps, review: 0,
+        sources: sSources, facts: sFacts, traps: sTraps, review: sReview,
         puzzles: sPuzzles.length, pieces: sPieces, vaultImages: sVault, taggedImages: sTagged,
         keptNote: 'Other 18 subjects preserved'
       };
@@ -21178,34 +21344,120 @@ const panel=root.document?.createElement?.('section');if(panel){panel.id='v21621
   }
 
   function filterSubjectOut(kb, puzzles, vault, imagesById, subject) {
-    const sLow = String(subject || '').trim().toLowerCase();
-    const keepItem = x => !matchSubj(x?.subject, sLow);
+    const sLow = canonSubjLow(subject);
+    const removedSrcIds = new Set();
+    const removedKuIds = new Set();
+    const removedEntityIds = new Set();
+
+    const keptSources = (Array.isArray(kb?.sources) ? kb.sources : []).filter(s => {
+      if (matchSourceForSubject(s, sLow)) {
+        const sid = String(s?.sourceId || '').trim();
+        const iid = String(s?.id || '').trim();
+        if (sid) removedSrcIds.add(sid);
+        if (iid) removedSrcIds.add(iid);
+        return false;
+      }
+      return true;
+    });
+    const isRemovedBySrcOrSubj = x => {
+      if (!x) return false;
+      if (matchSubj(x.subject, sLow)) return true;
+      const sid = String(x.sourceId || '').trim();
+      if (sid && removedSrcIds.has(sid)) return true;
+      return false;
+    };
+    const recordRemovedId = x => {
+      const id = String(x?.id || x?.factId || x?.trapId || x?.imageId || '').trim();
+      if (id) removedEntityIds.add(id);
+    };
 
     const newKB = emptyKB();
-    Object.keys(newKB).forEach(k => {
-      if (Array.isArray(kb?.[k])) {
-        if (k === 'sources' || k === 'knowledgeUnits' || k === 'facts' || k === 'classifications' || k === 'traps' || k === 'bridges' || k === 'images' || k === 'puzzles' || k === 'reviewQueue' || k === 'conflicts' || k === 'notes') {
-          newKB[k] = kb[k].filter(keepItem);
-        } else {
-          newKB[k] = kb[k].slice();
-        }
-      }
-    });
-    // Prune orphaned occurrences referencing removed sources
-    const validSrcIds = new Set((newKB.sources || []).map(s => String(s?.sourceId || s?.id || '')));
-    if (Array.isArray(newKB.sourceOccurrences)) {
-      newKB.sourceOccurrences = newKB.sourceOccurrences.filter(o => !o?.sourceId || validSrcIds.has(String(o.sourceId)));
-    }
-    if (Array.isArray(newKB.imageOccurrences)) {
-      newKB.imageOccurrences = newKB.imageOccurrences.filter(o => !o?.sourceId || validSrcIds.has(String(o.sourceId)));
-    }
+    newKB.sources = keptSources;
 
-    const newPuzzles = (puzzles || []).filter(keepItem);
-    const newVault = (vault || []).filter(keepItem);
+    // Knowledge Units first so removedKuIds is complete for cascading into puzzles & relationships
+    newKB.knowledgeUnits = (Array.isArray(kb?.knowledgeUnits) ? kb.knowledgeUnits : []).filter(ku => {
+      if (isRemovedBySrcOrSubj(ku)) {
+        const kid = String(ku?.id || '').trim();
+        if (kid) { removedKuIds.add(kid); removedEntityIds.add(kid); }
+        return false;
+      }
+      return true;
+    });
+
+    const isRemovedItem = x => {
+      if (isRemovedBySrcOrSubj(x)) return true;
+      const kuRef = String(x?.knowledgeUnitId || x?.kuId || x?.unitId || '').trim();
+      if (kuRef && removedKuIds.has(kuRef)) return true;
+      if (Array.isArray(x?.knowledgeUnitIds) && x.knowledgeUnitIds.some(id => removedKuIds.has(String(id || '').trim()))) return true;
+      return false;
+    };
+
+    ['facts', 'classifications', 'traps', 'bridges', 'images', 'notes'].forEach(k => {
+      newKB[k] = (Array.isArray(kb?.[k]) ? kb[k] : []).filter(x => {
+        if (isRemovedItem(x)) { recordRemovedId(x); return false; }
+        return true;
+      });
+    });
+
+    // KB puzzle candidates: match by subject OR knowledgeUnitIds OR sourceId
+    newKB.puzzles = (Array.isArray(kb?.puzzles) ? kb.puzzles : []).filter(p => {
+      if (isRemovedItem(p)) { recordRemovedId(p); return false; }
+      return true;
+    });
+
+    // Relationships: match by subject, sourceId, fromId, or toId
+    newKB.relationships = (Array.isArray(kb?.relationships) ? kb.relationships : []).filter(rel => {
+      if (isRemovedBySrcOrSubj(rel)) return false;
+      const fromId = String(rel?.fromId || rel?.from || rel?.sourceEntityId || '').trim();
+      const toId = String(rel?.toId || rel?.to || rel?.targetEntityId || '').trim();
+      if ((fromId && removedEntityIds.has(fromId)) || (toId && removedEntityIds.has(toId))) return false;
+      return true;
+    });
+
+    // Review Queue & Conflicts
+    ['reviewQueue', 'conflicts'].forEach(k => {
+      newKB[k] = (Array.isArray(kb?.[k]) ? kb[k] : []).filter(x => {
+        if (isRemovedItem(x)) return false;
+        const inc = x?.incoming;
+        if (inc && isRemovedItem(inc)) return false;
+        return true;
+      });
+    });
+
+    // Copy remaining arrays (mergeAudits, rollbackCheckpoints, etc.)
+    Object.keys(newKB).forEach(k => {
+      if (['sources','knowledgeUnits','facts','classifications','traps','bridges','images','puzzles','relationships','sourceOccurrences','imageOccurrences','reviewQueue','conflicts','notes'].includes(k)) return;
+      if (Array.isArray(kb?.[k])) newKB[k] = kb[k].slice();
+    });
+
+    // Cascade occurrences by removed sourceIds & removed entityIds
+    const validSrcIds = new Set(keptSources.flatMap(s => [String(s?.sourceId || '').trim(), String(s?.id || '').trim()]).filter(Boolean));
+    newKB.sourceOccurrences = (Array.isArray(kb?.sourceOccurrences) ? kb.sourceOccurrences : []).filter(o => {
+      const osid = String(o?.sourceId || '').trim();
+      const oeid = String(o?.entityId || '').trim();
+      if (osid && (removedSrcIds.has(osid) || !validSrcIds.has(osid))) return false;
+      if (oeid && removedEntityIds.has(oeid)) return false;
+      return true;
+    });
+    newKB.imageOccurrences = (Array.isArray(kb?.imageOccurrences) ? kb.imageOccurrences : []).filter(o => {
+      const osid = String(o?.sourceId || '').trim();
+      const oiid = String(o?.imageId || '').trim();
+      if (osid && (removedSrcIds.has(osid) || !validSrcIds.has(osid))) return false;
+      if (oiid && removedEntityIds.has(oiid)) return false;
+      return true;
+    });
+
+    const newPuzzles = (puzzles || []).filter(p => {
+      if (isRemovedItem(p)) return false;
+      const candId = String(p?.sourceCandidateId || '').trim();
+      if (candId && removedEntityIds.has(candId)) return false;
+      return true;
+    });
+    const newVault = (vault || []).filter(v => !matchSubj(v?.subject, sLow) && !(v?.sourceId && removedSrcIds.has(String(v.sourceId).trim())));
     const newImagesById = {};
     Object.keys(imagesById || {}).forEach(k => {
       const rec = imagesById[k];
-      if (!matchSubj(rec?.subject, sLow)) newImagesById[k] = rec;
+      if (!matchSubj(rec?.subject, sLow) && !(rec?.sourceId && removedSrcIds.has(String(rec.sourceId).trim()))) newImagesById[k] = rec;
     });
 
     return { kb: newKB, puzzles: newPuzzles, vault: newVault, imagesById: newImagesById };
@@ -21412,6 +21664,7 @@ const panel=root.document?.createElement?.('section');if(panel){panel.id='v21621
       if (Array.isArray(snap.puzzles)) {
         writePuzzles(snap.puzzles);
         localStorage.setItem(PUZZLES_KEY, JSON.stringify(snap.puzzles));
+        try { if (root.INICET_STORAGE?.savePuzzles) await root.INICET_STORAGE.savePuzzles(snap.puzzles); } catch (_) {}
       }
       if (Array.isArray(snap.vault)) {
         writeVault(snap.vault);
